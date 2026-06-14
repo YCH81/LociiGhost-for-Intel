@@ -29,10 +29,25 @@ struct MapContainerView: NSViewRepresentable {
     func makeNSView(context: Context) -> MKMapView {
         let map = MKMapView()
         map.delegate = context.coordinator
-        map.showsCompass = true
-        map.showsZoomControls = true
-        map.showsScale = true
         map.isRotateEnabled = false
+        // Floating controls (compass / zoom / scale) crash MKMapView
+        // during the initial NSViewRepresentable layout on macOS 13:
+        // `-[MKScaleView updateImages]` triggers
+        // `_postWindowNeedsUpdateConstraintsUnlessPostingDisabled`
+        // before the host window is in a valid layout state, and
+        // AppKit raises an NSException that bubbles out as a SIGILL.
+        // Apple Silicon on macOS 14+ doesn't hit this because MapKit
+        // got reworked there. macOS 14+ users get the same controls
+        // they had before; macOS 13 quietly does without.
+        if #available(macOS 14.0, *) {
+            map.showsCompass = true
+            map.showsZoomControls = true
+            map.showsScale = true
+        } else {
+            map.showsCompass = false
+            map.showsZoomControls = false
+            map.showsScale = false
+        }
         // v1.11.2 round 21: reduce MapKit's per-frame render demand.
         // Tahoe's VectorKit pipeline runs onRenderTimerFired at ~60 Hz
         // (display refresh) regardless of state changes; the cheaper
@@ -46,15 +61,17 @@ struct MapContainerView: NSViewRepresentable {
         //   render cost we don't display.
         // - showsTraffic false: real-time traffic overlay polls + draws
         //   coloured road overlays we never reference.
-        // - selectableMapFeatures = []: turns off POI tap hit-testing,
-        //   which Apple keeps "live" each frame for pointer chasing.
         // - preferredConfiguration with flat elevation + muted style:
         //   trades visual richness for the cheapest standard render
         //   path. Roads + labels stay legible; 3D shading is dropped.
+        //   Gated on macOS 14 because the configuration handoff is
+        //   another path that has triggered initial-layout exceptions
+        //   on 13 — safer to fall back to the legacy mapType-based
+        //   render path there.
         map.isPitchEnabled = false
         map.showsBuildings = false
         map.showsTraffic = false
-        if #available(macOS 13.0, *) {
+        if #available(macOS 14.0, *) {
             let config = MKStandardMapConfiguration(
                 elevationStyle: .flat,
                 emphasisStyle: .muted,
