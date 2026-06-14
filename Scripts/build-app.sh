@@ -45,13 +45,19 @@ fi
 # 14.0 matches Info.plist's LSMinimumSystemVersion (Sonoma) —
 # bumping that here without bumping Info.plist would let the .app
 # install on Macs whose dyld can't load the Swift binary.
+#
+# SwiftPM quirk: --triple takes the full `arch-vendor-os<min>` form
+# but the .build/ output dir strips the min-version suffix, so we
+# look for artefacts under `arch-apple-macosx/` (no `14.0`). Two
+# separate variables keep both call sites unambiguous.
 TRIPLE="$ARCH-apple-macosx14.0"
+BUILD_SUBDIR="$ARCH-apple-macosx"
 
 CONFIG=${CONFIG:-release}
 echo "==> swift build --configuration $CONFIG --triple $TRIPLE"
 swift build --configuration "$CONFIG" --triple "$TRIPLE"
 
-BIN="$APP_DIR/.build/$TRIPLE/$([ "$CONFIG" = "release" ] && echo release || echo debug)/lociighostctl"
+BIN="$APP_DIR/.build/$BUILD_SUBDIR/$([ "$CONFIG" = "release" ] && echo release || echo debug)/lociighostctl"
 if [[ -f "$BIN" ]]; then
     echo "==> built: $BIN"
     echo "==> Mach-O slices:"

@@ -25,8 +25,13 @@ esac
 export ARCH  # so the make-dmg.sh tail invocation inherits it
 
 CONFIG=${CONFIG:-debug}
+# Swift triple carries the min-deployment suffix (matches
+# Info.plist LSMinimumSystemVersion), but the .build/ output dir
+# does NOT — SwiftPM strips `14.0` from the on-disk path. Keep the
+# triple and the subdir as separate variables to avoid the path
+# mismatch that bit us mid-build.
 TRIPLE="$ARCH-apple-macosx14.0"
-BUILD_SUBDIR="$TRIPLE/$([ "$CONFIG" = "release" ] && echo release || echo debug)"
+BUILD_SUBDIR="$ARCH-apple-macosx/$([ "$CONFIG" = "release" ] && echo release || echo debug)"
 BIN_DIR="$APP_DIR/.build/$BUILD_SUBDIR"
 BIN="$BIN_DIR/LociiGhost"
 RESOURCE_BUNDLE="$BIN_DIR/LociiGhost_LociiGhost.bundle"
