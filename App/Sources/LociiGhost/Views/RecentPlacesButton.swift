@@ -1,5 +1,4 @@
 import SwiftUI
-import SwiftData
 
 /// Capsule button + popover for the v1.9 "Recent Places" feature.
 ///
@@ -9,8 +8,13 @@ import SwiftData
 /// has a kind glyph, label, time-ago caption, and a tap-target that
 /// re-flies (teleport rows) or re-plans navigation (navigate rows).
 struct RecentPlacesButton: View {
-    @Environment(AppState.self) private var state
-    @Query(sort: \RecentPlace.createdAt, order: .reverse) private var places: [RecentPlace]
+    @EnvironmentObject private var state: AppState
+    @EnvironmentObject private var modelContext: ModelContext
+    /// macOS 13 backport: replaces `@Query`. Store is ObservableObject,
+    /// SwiftUI re-renders on add / delete / mutation.
+    private var places: [RecentPlace] {
+        modelContext.recentPlaces.items.sorted { $0.createdAt > $1.createdAt }
+    }
     @State private var isOpen = false
 
     var body: some View {
@@ -43,14 +47,14 @@ struct RecentPlacesButton: View {
         .help(LocalizedStringKey("Recent teleports / navigates / searches"))
         .popover(isPresented: $isOpen, arrowEdge: .top) {
             RecentPlacesPopover(places: places, close: { isOpen = false })
-                .environment(state)
+                .environmentObject(state)
                 .frame(width: 320)
         }
     }
 }
 
 private struct RecentPlacesPopover: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     let places: [RecentPlace]
     let close: () -> Void
 
@@ -103,7 +107,7 @@ private struct RecentPlacesPopover: View {
                     LazyVStack(spacing: 0) {
                         ForEach(places.prefix(30)) { entry in
                             RecentPlaceRow(entry: entry, close: close)
-                                .environment(state)
+                                .environmentObject(state)
                             Divider().padding(.leading, 44)
                         }
                     }
@@ -115,7 +119,7 @@ private struct RecentPlacesPopover: View {
 }
 
 private struct RecentPlaceRow: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     let entry: RecentPlace
     let close: () -> Void
 

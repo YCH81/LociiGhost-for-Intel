@@ -1,39 +1,25 @@
 import Foundation
-import SwiftData
 
 /// User-saved list of multi-stop coordinates — like a "favourite" for
 /// the Multi-Stop panel. v1.11.0 addition.
 ///
-/// **Why a separate entity instead of reusing `Route`?**
-///
-/// `Route` is for replay-this-recorded-track flows: GPX imports, sidebar
-/// listing, click → "Start route?" sheet with auto-loop. Stop presets
-/// are a different mental model: "I've staged 12 points for downtown
-/// Tokyo; let me save them as a named set so I can reload the same
-/// staging next week." The click flow is also different — see the
-/// `LoadPresetSheet` confirmation (Cancel / Display / Execute) versus
-/// `Route`'s direct-run sheet. Two surfaces, two semantics, two
-/// entities — cleaner than overloading `Route` with a UX-mode flag.
-///
-/// Storage mirrors `Route` exactly: the coordinate list is JSON-encoded
-/// into a single `String` column so the schema migration story stays
-/// cheap (no per-point owned-objects table).
-@Model
-final class StopPreset {
-    /// User-visible name. Required at save time — no auto-naming, so
-    /// the sidebar list reads as deliberate human-authored entries
-    /// instead of "Untitled 1 / Untitled 2 / ...".
+/// macOS 13 backport: was a SwiftData `@Model`; here it's a plain
+/// `Codable` class persisted via `Store<StopPreset>`. Same shape as
+/// `Route` minus the per-row icon.
+final class StopPreset: PersistentModel {
+    static var storeFileName: String { "stop_presets.json" }
+
+    let id: UUID
+
+    /// User-visible name. Required at save time.
     var name: String
 
     /// JSON-encoded `[Coordinate]`. Keeps the encoded form on disk so
-    /// schema migrations stay cheap; the Swift API exposes a typed
-    /// `coordinates` getter / setter that hides the encode / decode.
+    /// schema migrations stay cheap.
     var coordinatesJSON: String
 
     /// Cached point count so list rows don't have to decode the whole
-    /// blob just to render "12 stops". Kept in sync by the
-    /// `coordinates` setter; if you mutate `coordinatesJSON` directly
-    /// you'll desync, so don't.
+    /// blob just to render "12 stops".
     var stopCount: Int
 
     var createdAt: Date
@@ -43,6 +29,7 @@ final class StopPreset {
         coordinates: [Coordinate],
         createdAt: Date = .now,
     ) {
+        self.id = UUID()
         self.name = name
         self.createdAt = createdAt
         let encoded = (try? JSONEncoder().encode(coordinates)) ?? Data()
@@ -50,9 +37,7 @@ final class StopPreset {
         self.stopCount = coordinates.count
     }
 
-    /// Decode the persisted JSON back into a usable list. Returns an
-    /// empty array if the blob is corrupt — the click-to-load flow
-    /// no-ops on empty rather than crashing.
+    /// Decode the persisted JSON back into a usable list.
     var coordinates: [Coordinate] {
         get {
             guard let data = coordinatesJSON.data(using: .utf8) else { return [] }
@@ -63,5 +48,29 @@ final class StopPreset {
             coordinatesJSON = String(data: encoded, encoding: .utf8) ?? "[]"
             stopCount = newValue.count
         }
+    }
+
+    // MARK: Codable
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, coordinatesJSON, stopCount, createdAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
+        self.name = try c.decode(String.self, forKey: .name)
+        self.coordinatesJSON = (try? c.decode(String.self, forKey: .coordinatesJSON)) ?? "[]"
+        self.stopCount = (try? c.decode(Int.self, forKey: .stopCount)) ?? 0
+        self.createdAt = (try? c.decode(Date.self, forKey: .createdAt)) ?? .now
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encode(coordinatesJSON, forKey: .coordinatesJSON)
+        try c.encode(stopCount, forKey: .stopCount)
+        try c.encode(createdAt, forKey: .createdAt)
     }
 }

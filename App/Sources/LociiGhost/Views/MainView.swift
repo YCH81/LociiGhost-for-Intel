@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct MainView: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     /// Language preference plumbed down from LociiGhostApp's
     /// @AppStorage so AppHeaderBar can flip it without each view
     /// reaching back into the storage layer.
@@ -15,9 +15,12 @@ struct MainView: View {
     /// Drives the "are you sure?" alert when the user taps the
     /// sync-mode toggle on the lockout overlay.
     @State private var showSyncConfirm: Bool = false
+    /// macOS 13 onChange only gives the new value, so we shadow the
+    /// previous `selectedUDID` ourselves to recover the (old, new)
+    /// pair the per-device snapshot/restore logic needs.
+    @State private var previousSelectedUDID: String? = nil
 
     var body: some View {
-        @Bindable var state = state
         NavigationSplitView(columnVisibility: $columnVisibility) {
             Sidebar()
                 // Lock the sidebar column at ≥280pt. Without this,
@@ -123,10 +126,10 @@ struct MainView: View {
         // observation of `pendingStops` / `useStraightLine` does the work
         // — `didSet` on those properties wouldn't fire reliably under the
         // @Observable macro for in-place array mutations.
-        .onChange(of: state.pendingStops) { _, _ in
+        .onChange(of: state.pendingStops) { _ in
             state.schedulePreviewRefresh()
         }
-        .onChange(of: state.useStraightLine) { _, _ in
+        .onChange(of: state.useStraightLine) { _ in
             state.schedulePreviewRefresh()
         }
         // Selection change flips which device's slot the
@@ -144,7 +147,9 @@ struct MainView: View {
         // still gets cleared (those singletons can't represent
         // multiple devices); the daemon will re-emit if the
         // newly-selected device has anything active.
-        .onChange(of: state.selectedUDID) { oldSelection, newSelection in
+        .onChange(of: state.selectedUDID) { newSelection in
+            let oldSelection = previousSelectedUDID
+            previousSelectedUDID = newSelection
             state.refreshWeatherAndTzNow()
             // v1.11.2 round 17: per-device memory for activeMovementMode
             // and pendingStops. Before this, switching from iPhone A
@@ -393,14 +398,13 @@ struct MainView: View {
 }
 
 private struct Sidebar: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     /// Devices is the only section without its own struct, so its
     /// collapse state lives here. Title row stays visible always so
     /// the user can find the section to expand again.
     @State private var devicesCollapsed: Bool = false
 
     var body: some View {
-        @Bindable var state = state
         // Wrap the whole sidebar content in a ScrollView. Without
         // it, a power user expanding a Bookmarks category with
         // 70+ rows pushes the VStack past the window's height —
@@ -549,7 +553,7 @@ private struct Sidebar: View {
             set: { state.wifiConnectSheet = $0 }
         )) { target in
             WiFiConnectSheet(target: target)
-                .environment(state)
+                .environmentObject(state)
         }
         // Bookmark create / edit sheet — driven by either a pending
         // coord (from map right-click) or an existing bookmark
@@ -567,10 +571,10 @@ private struct Sidebar: View {
             if let bm = state.editingBookmark {
                 BookmarkEditSheet(coord: Coordinate(lat: bm.lat, lng: bm.lng),
                                   editing: bm)
-                    .environment(state)
+                    .environmentObject(state)
             } else if let coord = state.pendingBookmarkCoord {
                 BookmarkEditSheet(coord: coord, editing: nil)
-                    .environment(state)
+                    .environmentObject(state)
             }
         }
         // Route create / edit sheet — driven by either a freshly
@@ -588,10 +592,10 @@ private struct Sidebar: View {
         )) {
             if let r = state.editingRoute {
                 RouteEditSheet(pending: nil, editing: r)
-                    .environment(state)
+                    .environmentObject(state)
             } else if let p = state.pendingRouteImport {
                 RouteEditSheet(pending: p, editing: nil)
-                    .environment(state)
+                    .environmentObject(state)
             }
         }
         // v1.11.2 round 12: re-introduce RouteWaypointsEditSheet
@@ -602,7 +606,7 @@ private struct Sidebar: View {
         // (Route is @Model and therefore Identifiable).
         .sheet(item: $state.editingRouteWaypoints) { route in
             RouteWaypointsEditSheet(route: route)
-                .environment(state)
+                .environmentObject(state)
         }
     }
 
@@ -672,7 +676,7 @@ private struct SidebarSupportFooter: View {
 /// (USB cable required *only* for this single ritual), then a list of
 /// LAN-discovered iPhones the user can Connect to without the cable.
 private struct WiFiSection: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     /// Whole-section collapse — title row stays visible so the
     /// Refresh button doesn't disappear with the body.
     @State private var sectionCollapsed: Bool = false
@@ -870,7 +874,7 @@ private struct WiFiSection: View {
 
 private struct WiFiCandidateRow: View {
     let candidate: WiFiCandidate
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
 
     /// Match precisely by (peer_ip, peer_port) so only THE row that
     /// originated the active session flips into "Connected" state.
@@ -947,7 +951,7 @@ private struct WiFiCandidateRow: View {
 /// or when the user cancels.
 private struct WiFiConnectSheet: View {
     let target: WiFiConnectSheetTarget
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     @Environment(\.dismiss) private var dismiss
     @State private var manualIP: String = ""
     @State private var manualPort: String = "49152"
@@ -1137,7 +1141,7 @@ private struct WiFiConnectSheet: View {
 }
 
 private struct ManualIPEntry: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     @State private var ip: String = ""
     @State private var port: String = "49152"
 
@@ -1198,12 +1202,11 @@ private struct ManualIPEntry: View {
 /// — the most common one being "Enable Developer Mode" which the user may
 /// want to trigger manually even when our auto-detection didn't flag it.
 private struct SystemSection: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     @State private var showingDevModeSheet = false
     @State private var sectionCollapsed: Bool = false
 
     var body: some View {
-        @Bindable var state = state
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Image(systemName: "gearshape.fill")
@@ -1254,7 +1257,7 @@ private struct SystemSection: View {
                 .sheet(isPresented: $showingDevModeSheet) {
                     if let dev = selectedDevice {
                         DeveloperModeSheet(device: dev)
-                            .environment(state)
+                            .environmentObject(state)
                     }
                 }
 
@@ -1284,7 +1287,7 @@ private struct SystemSection: View {
                 .hoverHighlight(cornerRadius: 6, changesCursor: false)
                 .sheet(isPresented: $state.showPhoneControlSheet) {
                     PhoneControlSheet()
-                        .environment(state)
+                        .environmentObject(state)
                 }
 
                 // Sign-out-all-phones shortcut. Visible whenever
@@ -1340,7 +1343,7 @@ private struct SystemSection: View {
 
 private struct DeviceRow: View {
     let device: DeviceVM
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     @State private var showingDevModeSheet = false
 
     /// True when this row is the always-present Map device.
@@ -1464,7 +1467,7 @@ private struct DeviceRow: View {
         .padding(.vertical, 4)
         .sheet(isPresented: $showingDevModeSheet) {
             DeveloperModeSheet(device: device)
-                .environment(state)
+                .environmentObject(state)
         }
     }
 
@@ -1613,7 +1616,7 @@ private struct DeviceRow: View {
 }
 
 private struct DaemonStatusPill: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
 
     var body: some View {
         // v1.11.2 round 4 perf revert: the conditional Button wrapper
@@ -1646,7 +1649,7 @@ private struct DaemonStatusPill: View {
 }
 
 private struct Overlay: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -1712,7 +1715,7 @@ private struct Overlay: View {
                 .background(.blue.opacity(0.12), in: .rect(cornerRadius: 6))
             }
         }
-        .onChange(of: state.pendingStops.isEmpty) { _, isEmpty in
+        .onChange(of: state.pendingStops.isEmpty) { isEmpty in
             // Reset minimise state when stops drop to zero so the
             // next planning session shows the full ControlPanel by
             // default — the user shouldn't have to remember they

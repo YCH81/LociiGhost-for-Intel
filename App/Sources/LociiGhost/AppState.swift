@@ -1,8 +1,7 @@
 import AppKit
 import CoreLocation
 import Foundation
-import SwiftData
-import Observation
+import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 import LociiGhostCore
@@ -28,8 +27,7 @@ private func dwellLog(_ msg: String) {
 /// state for views. Views observe individual fields — SwiftUI will only
 /// re-render the parts that change.
 @MainActor
-@Observable
-final class AppState {
+final class AppState: ObservableObject {
     // MARK: - Connection
     enum DaemonStatus: Equatable {
         case stopped
@@ -47,17 +45,17 @@ final class AppState {
         }
     }
 
-    var daemonStatus: DaemonStatus = .stopped
-    var daemonVersion: String = ""
-    var lastError: String?
+    @Published var daemonStatus: DaemonStatus = .stopped
+    @Published var daemonVersion: String = ""
+    @Published var lastError: String?
 
     /// Non-error informational toast (blue, auto-dismissing). Used for
     /// nudges that aren't failures — e.g. "real GPS may take a minute
     /// to re-acquire after Restore". `lastError` stays reserved for
     /// actual failures so the colour coding in the overlay stays
     /// meaningful.
-    var lastInfo: String?
-    private var infoDismissTask: Task<Void, Never>?
+    @Published var lastInfo: String?
+    @Published private var infoDismissTask: Task<Void, Never>?
 
     /// Show an info toast for ~10 seconds, then auto-dismiss. Cancels
     /// any previous pending dismiss so a second call doesn't blink the
@@ -73,8 +71,8 @@ final class AppState {
     }
 
     // MARK: - Devices
-    var devices: [DeviceVM] = []
-    var selectedUDID: String?
+    @Published var devices: [DeviceVM] = []
+    @Published var selectedUDID: String?
 
     // MARK: - Pending teleport / stops
     /// Ordered list of points the user has staged on the map but not yet
@@ -86,7 +84,7 @@ final class AppState {
     // macro routes those through `_modify` which skips willSet/didSet.
     // The view layer drives `schedulePreviewRefresh()` via `.onChange`
     // instead — see MainView's bootstrap modifiers.
-    var pendingStops: [Coordinate] = []
+    @Published var pendingStops: [Coordinate] = []
 
     /// Which movement-modes panel the user has open in the sidebar.
     /// Lifted out of `MovementModesSection`'s local `@State` so the
@@ -115,8 +113,8 @@ final class AppState {
     /// user with iPhone A staged for multi-stop who briefly clicks
     /// Map or iPhone B comes back to a blank multi-stop panel and
     /// thinks their staging vanished.
-    private var savedModesByDevice: [String: MovementMode] = [:]
-    private var savedStopsByDevice: [String: [Coordinate]] = [:]
+    @Published private var savedModesByDevice: [String: MovementMode] = [:]
+    @Published private var savedStopsByDevice: [String: [Coordinate]] = [:]
     /// v1.13.1: per-device snapshot for the live RandomWalkVM. Walker
     /// state — center, radius, planned path, current position — is a
     /// global singleton on AppState (we render at most one walker at
@@ -126,7 +124,7 @@ final class AppState {
     /// path + bounded centre disc on screen the moment the user
     /// flips back to A, anchored at the ORIGINAL centre rather than
     /// drifting with the walker's current position.
-    private var savedRandomWalkByDevice: [String: RandomWalkVM] = [:]
+    @Published private var savedRandomWalkByDevice: [String: RandomWalkVM] = [:]
 
     /// Snapshot the visible global mode + stops into the per-device
     /// dicts. Called from MainView's selectedUDID onChange just
@@ -187,18 +185,18 @@ final class AppState {
             tripsByDevice[udid] = t
         }
     }
-    var lastTeleportedAt: Date?
+    @Published var lastTeleportedAt: Date?
 
     // MARK: - Route preview
     /// Polyline shown on the map while the user is still planning the
     /// trip — i.e., before pressing Navigate. Mirrors what the active
     /// route will look like, so the user sees the consequence of toggling
     /// straight-line mode or adding/removing stops without committing.
-    var previewRoute: [Coordinate] = []
+    @Published var previewRoute: [Coordinate] = []
     /// Mirrors `useStraightLine` at the moment the preview was last
     /// computed, so the map renderer can pick the right style even if
     /// the user toggles the preference between refreshes.
-    var previewIsStraightLine: Bool = false
+    @Published var previewIsStraightLine: Bool = false
     /// What the iPhone is currently *simulating* — i.e., where Maps and
     /// other apps on the phone think they are. nil means we are not
     /// simulating; phone is reporting its real GPS. Persisted via
@@ -290,13 +288,13 @@ final class AppState {
     /// multiple phones can pair independently. The lockout
     /// overlay only fires when the Mac's selected iPhone is in
     /// the controlled set below.
-    var phoneSessionActive: Bool = false
+    @Published var phoneSessionActive: Bool = false
 
     /// De-duped set of iPhone UDIDs currently being driven by
     /// some phone session. Lockout overlay fires only when
     /// `selectedUDID` is a member. Switching to a non-targeted
     /// iPhone or the Map device leaves the Mac usable.
-    var controlledUDIDs: Set<String> = []
+    @Published var controlledUDIDs: Set<String> = []
 
     /// When `true`, BOTH the Mac and the phone can drive at the
     /// same time — the lockout overlay is suppressed even though
@@ -304,7 +302,7 @@ final class AppState {
     /// toggle, and the daemon broadcasts `event.sync_mode` so
     /// the other side flips in lockstep. Comes with a confirm
     /// dialog warning about possible state drift.
-    var syncModeActive: Bool = false
+    @Published var syncModeActive: Bool = false
 
     /// Per-device lockout. Lock only when:
     ///   * at least one phone session is active
@@ -448,13 +446,13 @@ final class AppState {
     /// Open-Meteo current-conditions snapshot for the simulated puck.
     /// nil while we haven't fetched yet OR when there is no simulation
     /// active (status bar shows a "—" placeholder in both cases).
-    var currentWeather: WeatherService.Snapshot?
+    @Published var currentWeather: WeatherService.Snapshot?
     /// Apple-reverse-geocoded context for the simulated puck — TZ +
     /// ISO country + localised country name. Same nil-semantics as
     /// `currentWeather`. Computed in one CLGeocoder round-trip per
     /// significant move; the status bar's country chip and remote-
     /// time chip both read from it.
-    var simulatedGeoContext: TimezoneService.GeoContext?
+    @Published var simulatedGeoContext: TimezoneService.GeoContext?
     /// Convenience getter so existing TopStatusBar code that asked
     /// for `simulatedTimeZone` keeps working without an outright
     /// rename.
@@ -469,14 +467,14 @@ final class AppState {
     /// teleport) can corrupt the observation registrar's internal
     /// access list and crash. See v1.9.3 fix notes near
     /// `saveMapCamera`.
-    @ObservationIgnored private var weatherRefreshTask: Task<Void, Never>?
+    private var weatherRefreshTask: Task<Void, Never>?
     /// Coordinate the in-flight `weatherRefreshTask` is fetching for.
     /// Nil when no task is scheduled. Used so a stream of position
     /// events that nudges `simulatedLocation` a few metres per tick
     /// doesn't keep cancelling-and-restarting the same fetch, which
     /// previously starved the chips entirely during route playback
     /// (10 Hz position events meant the 400 ms sleep never completed).
-    @ObservationIgnored private var pendingWeatherTarget: Coordinate?
+    private var pendingWeatherTarget: Coordinate?
 
     /// Schedule a weather + reverse-geocode fetch for the current
     /// `simulatedLocation`. Debounced ~400 ms and protected against
@@ -594,19 +592,19 @@ final class AppState {
     /// Held outside the didSet so back-to-back writes from a single
     /// user action (e.g. picking a preset clears customSpeedMps too)
     /// only schedule one restart.
-    private var randomWalkSpeedRestartTask: Task<Void, Never>?
+    @Published private var randomWalkSpeedRestartTask: Task<Void, Never>?
     /// When true, the next Navigate skips OSRM and walks the iPhone
     /// straight-line between consecutive stops. Cannot be toggled mid-
     /// navigation — the route was already computed; if you want to
     /// switch, Stop, flip this, then Navigate again.
     /// (Same `_modify` caveat as `pendingStops` — preview refresh is
     /// driven from the view layer via `.onChange`.)
-    var useStraightLine: Bool = false
+    @Published var useStraightLine: Bool = false
     /// How many times to walk the route on the next Navigate. 1 = a
     /// single trip; 2+ closes the route into a loop and repeats the
     /// closed loop N times. Persists like `travelProfile` so a
     /// previously-set value survives clearing/restoring stops.
-    var routeLaps: Int = 1
+    @Published var routeLaps: Int = 1
     /// Live navigation snapshot from the daemon. Updated via
     /// `event.position_update` and `event.state_changed`. Becomes nil when
     /// navigation finishes (reached / stopped) but `activeRoute` keeps the
@@ -635,10 +633,10 @@ final class AppState {
     /// event; anything observing those properties re-renders every second.
     /// These flags only change on session transitions, so sidebar views
     /// that read them stay completely quiet while a simulation is running.
-    var navigationActive: Bool = false
-    var navigationPaused: Bool = false
-    var randomWalkActive: Bool = false
-    var joystickActive: Bool = false
+    @Published var navigationActive: Bool = false
+    @Published var navigationPaused: Bool = false
+    @Published var randomWalkActive: Bool = false
+    @Published var joystickActive: Bool = false
 
     /// Convenience: any session is running. Reads only the three cheap
     /// booleans above, not the full VMs.
@@ -676,24 +674,24 @@ final class AppState {
     /// teleports back to `routePoints[0]` and fires another navigate
     /// — that's the actual "loop" mechanism (the daemon plays each
     /// lap as a single trip).
-    private var loopContext: LoopContext?
+    @Published private var loopContext: LoopContext?
 
     /// Active dwell-mode sequence. Legacy — no longer set by navigate();
     /// the new DwellMonitor approach handles per-stop pausing. Kept to
     /// avoid breaking the applyStateEvent dead-code blocks below until
     /// they are cleaned up in a future pass.
-    private var dwellContext: DwellContext?
+    @Published private var dwellContext: DwellContext?
 
     /// Multi-stop lap context. Set when routeLaps > 1 and multi-stop
     /// Navigate is pressed. On natural idle, applyStateEvent decrements
     /// remainingLaps and fires teleport + navigate for the next lap,
     /// matching the same pattern as loopContext for route replay.
-    private var multiStopLapContext: MultiStopLapContext?
+    @Published private var multiStopLapContext: MultiStopLapContext?
 
     /// Position-based dwell monitor. The full multi-stop trip runs as ONE
     /// navigate RPC; this monitor injects pause/resume at each staged stop.
     /// Cleared by Stop, mode switch, or all-stops-visited.
-    var dwellMonitor: DwellMonitor? = nil
+    @Published var dwellMonitor: DwellMonitor? = nil
 
     /// Per-stop dwell mode (v1.11.0 Feat #3). When true, multi-stop
     /// Navigate pauses the iPhone for `dwellSeconds` at each waypoint
@@ -723,7 +721,7 @@ final class AppState {
     /// + a sidebar "Show route controls" button take over as the
     /// re-open entry points. Cleared automatically when pendingStops
     /// empties — the next planning session shows the panel by default.
-    var navigationControlsHidden: Bool = false
+    @Published var navigationControlsHidden: Bool = false
 
     /// The most recent navigation's full route polyline. Persists across
     /// pause / stop / arrival so the user can still see where they were
@@ -743,7 +741,7 @@ final class AppState {
         var isStraightLine: Bool = false
         var waypoints: [Coordinate] = []
     }
-    private var tripsByDevice: [String: ActiveTrip] = [:]
+    @Published private var tripsByDevice: [String: ActiveTrip] = [:]
 
     var activeRoute: [Coordinate]? {
         get {
@@ -815,7 +813,7 @@ final class AppState {
     /// buttons, etc. Each new request gets a fresh UUID; the map view's
     /// coordinator remembers the last id it serviced and ignores
     /// duplicates so updateNSView() stays idempotent.
-    var pendingMapFly: MapFlyRequest?
+    @Published var pendingMapFly: MapFlyRequest?
 
     /// v1.11.2: when the user previews a search result (search bar →
     /// preview button), drop a marker at the previewed coord so the
@@ -824,7 +822,7 @@ final class AppState {
     /// then takes the visual focus) or when the user previews another
     /// place (the marker just relocates). MapContainerView renders
     /// this via a dedicated SearchPreviewAnnotation type.
-    var searchPreviewCoord: Coordinate?
+    @Published var searchPreviewCoord: Coordinate?
 
     /// Currently selected base map layer. Mutated from the floating
     /// layer-selector button; MapContainerView observes this and
@@ -832,7 +830,7 @@ final class AppState {
     /// vector map — it's the lowest-energy option (no tile downloads,
     /// Apple-optimised Metal renderer) and matches what most macOS
     /// users see in Maps.app.
-    var mapTileLayer: MapTileLayer = .appleStandard
+    @Published var mapTileLayer: MapTileLayer = .appleStandard
 
     /// When true, MapContainerView paints every bookmark as a folder-pin
     /// annotation on top of whatever base layer is active. Persisted so
@@ -847,13 +845,13 @@ final class AppState {
     /// observation set can detect SwiftData changes without subscribing
     /// to the model context directly. The numeric value is meaningless
     /// — only "did it change since last render" matters.
-    var bookmarksRevision: Int = 0
+    @Published var bookmarksRevision: Int = 0
 
     /// Set by MapContainerView when the user taps a bookmark pin. Drives
     /// the photo-preview sheet in MainView. Cleared when the sheet
     /// dismisses. Optional Bookmark so the .sheet(item:) presentation
     /// pattern works naturally.
-    var mapPreviewingBookmark: Bookmark? = nil
+    @Published var mapPreviewingBookmark: Bookmark? = nil
 
     /// When true, the map paints an S2 quad-cell grid overlay (small
     /// rectangles outlined on top of whatever base layer is active).
@@ -884,7 +882,7 @@ final class AppState {
     /// the viewport was too wide for the requested level. The popover
     /// reads this to surface a "Currently showing Lx" hint without
     /// recomputing.
-    var s2EffectiveLevel: Int = 17
+    @Published var s2EffectiveLevel: Int = 17
 
     // MARK: - Mac proxy location
     let macLocation = LocationProxyService()
@@ -894,32 +892,32 @@ final class AppState {
     /// successful daemon.info call). False means we'll fail at the
     /// utun step on Connect; the GUI should surface an admin prompt.
     /// nil = haven't asked yet.
-    var daemonIsRoot: Bool?
+    @Published var daemonIsRoot: Bool?
     /// Sticky flag set when a Connect attempt fails with TUNNEL_FAILED.
     /// Lets the BottomBar / banner offer "Authenticate as admin" until
     /// the next successful elevation or Restore.
-    var needsAdminElevation: Bool = false
+    @Published var needsAdminElevation: Bool = false
     /// True while `requestAdminElevation()` is in flight — the auth
     /// dialog is up or the daemon is still spawning.
-    var isElevating: Bool = false
+    @Published var isElevating: Bool = false
 
     // MARK: - WiFi pairing + IP-direct connect (Phase 4.5)
     /// Latest set of iPhones the daemon found on the LAN via mDNS or
     /// /24 TCP scan. `nil` until `discoverWiFi()` runs once. Each entry
     /// is `(ip, port, name, method)` — UDID is unknown until the actual
     /// pair-verify in `connectWiFiByIP` resolves it.
-    var wifiCandidates: [WiFiCandidate]?
+    @Published var wifiCandidates: [WiFiCandidate]?
     /// True while a `wifi.repair`, `wifi.discover`, or `wifi.connect_ip`
     /// RPC is in flight, so the UI can disable buttons + show spinners.
-    var isPairingForWiFi: Bool = false
-    var isDiscoveringWiFi: Bool = false
-    var isConnectingWiFiByIP: Bool = false
+    @Published var isPairingForWiFi: Bool = false
+    @Published var isDiscoveringWiFi: Bool = false
+    @Published var isConnectingWiFiByIP: Bool = false
     /// Live two-stage pair-progress, populated from
     /// `event.wifi_pair_progress` while `pairForWiFi()` runs. nil
     /// outside of an active pair operation. The GUI uses `.fraction`
     /// for a determinate ProgressView and `.message` for the
     /// "Step 1/2: tap Trust on iPhone" label.
-    var pairProgress: PairProgress?
+    @Published var pairProgress: PairProgress?
     /// When non-nil, the WiFi-connect selection sheet is open for the
     /// given device. Set by `openWiFiConnectFlow(udid:)` (which the
     /// Connect-via-WiFi button hooks into); the sheet itself owns the
@@ -927,7 +925,7 @@ final class AppState {
     /// presentation makes auto-discover-on-open trivial: the sheet
     /// kicks off `discoverWiFi()` on appear and the existing
     /// observable bindings paint the result.
-    var wifiConnectSheet: WiFiConnectSheetTarget?
+    @Published var wifiConnectSheet: WiFiConnectSheetTarget?
 
     // MARK: - Phone control (Phase 5.2)
     /// LAN URL + PIN for the daemon's phone-control HTTP server.
@@ -935,10 +933,10 @@ final class AppState {
     /// for the user to type into their phone browser. The endpoint
     /// is localhost-only on the daemon side, so this info is never
     /// exposed to the LAN — only the desktop GUI can fetch it.
-    var phoneControlInfo: PhoneControlInfo?
-    var isLoadingPhoneInfo: Bool = false
+    @Published var phoneControlInfo: PhoneControlInfo?
+    @Published var isLoadingPhoneInfo: Bool = false
     /// Drives the phone-control sheet presentation.
-    var showPhoneControlSheet: Bool = false
+    @Published var showPhoneControlSheet: Bool = false
 
     // MARK: - Movement modes (Phase 3)
     /// Latest snapshot from a `location.random_walk` session, populated
@@ -964,34 +962,34 @@ final class AppState {
     /// will wander before they press Start. Cleared as soon as the
     /// panel goes away, or once a real walker is running (the actual
     /// motion is its own visual story).
-    var randomWalkPreviewCenter: Coordinate?
-    var randomWalkPreviewRadiusM: Double?
+    @Published var randomWalkPreviewCenter: Coordinate?
+    @Published var randomWalkPreviewRadiusM: Double?
 
     // MARK: - Bookmarks (Phase 5.3)
     /// When non-nil, the BookmarkEditSheet pops up to let the user
     /// name + categorise + pick an icon for a new bookmark at this
     /// coordinate. Set by the map's right-click "Save as bookmark…"
     /// menu item; sheet clears it on Cancel / Save.
-    var pendingBookmarkCoord: Coordinate?
+    @Published var pendingBookmarkCoord: Coordinate?
     /// When set, BookmarkEditSheet opens in EDIT mode for an
     /// existing bookmark instead of creating a new one. Mutually
     /// exclusive with `pendingBookmarkCoord` in practice.
-    var editingBookmark: Bookmark?
+    @Published var editingBookmark: Bookmark?
 
     /// When set, RouteEditSheet opens in CREATE mode with these
     /// imported coordinates. Cleared by the sheet on save / cancel.
     /// Set by `importGPX()` after a successful parse — the sheet then
     /// asks the user for a name and category before persisting.
-    var pendingRouteImport: PendingRouteImport?
+    @Published var pendingRouteImport: PendingRouteImport?
     /// EDIT-mode counterpart for an already-saved Route. Mutually
     /// exclusive with `pendingRouteImport` in practice.
-    var editingRoute: Route?
+    @Published var editingRoute: Route?
 
     /// v1.11.2: dedicated edit-waypoints sheet trigger. Separate from
     /// `editingRoute` (which surfaces RouteEditSheet for name /
     /// category / icon) so a user can edit metadata or waypoints
     /// independently without one sheet trying to host both UIs.
-    var editingRouteWaypoints: Route?
+    @Published var editingRouteWaypoints: Route?
 
     /// "Save current pending stops as a route" surfaces the same
     /// `RouteEditSheet` that GPX import uses. We pre-fill the name
@@ -1017,7 +1015,7 @@ final class AppState {
     /// route?" Picking the saved Route from the sidebar parks itself
     /// here instead of running immediately so a stray click doesn't
     /// hijack a navigation the user is mid-stream on.
-    var routePendingConfirm: Route?
+    @Published var routePendingConfirm: Route?
 
     // MARK: - Stop presets (v1.11.0 — multi-stop "favourites")
     //
@@ -1029,12 +1027,12 @@ final class AppState {
 
     /// Non-nil while the SavePresetSheet is up. Cleared by the sheet
     /// on Cancel / Save.
-    var presetPendingSave: Bool = false
+    @Published var presetPendingSave: Bool = false
 
     /// Non-nil while the LoadPresetSheet is up — clicking a preset
     /// row parks the chosen entity here instead of running anything
     /// immediately, just like `routePendingConfirm`.
-    var presetPendingLoad: StopPreset?
+    @Published var presetPendingLoad: StopPreset?
 
     /// Save the current `pendingStops` as a new `StopPreset` with
     /// the user-provided name. Empty name or empty stops both no-op
@@ -1109,18 +1107,18 @@ final class AppState {
     // corrupt the observation registrar's `_AccessList` and crash
     // the app with EXC_BAD_ACCESS inside `addAccess`. See v1.9.3
     // crash diagnosis.
-    @ObservationIgnored private var lifecycle: DaemonLifecycle?
-    @ObservationIgnored private var client: DaemonClient?
-    @ObservationIgnored private var eventTask: Task<Void, Never>?
-    @ObservationIgnored private var previewTask: Task<Void, Never>?
+    private var lifecycle: DaemonLifecycle?
+    private var client: DaemonClient?
+    private var eventTask: Task<Void, Never>?
+    private var previewTask: Task<Void, Never>?
 
     // MARK: - Persistence (Phase 5.2 — SwiftData)
 
     /// SwiftData context, attached at app launch by LociiGhostApp.
     /// nil before attach (early bootstrap calls just no-op the
     /// persistence read/writes; the in-memory defaults still work).
-    @ObservationIgnored private var modelContext: ModelContext?
-    @ObservationIgnored private var preferences: AppPreferences?
+    private var modelContext: ModelContext?
+    private var preferences: AppPreferences?
 
     /// Read-only handle on the persistent context for callers that
     /// need a one-off fetch without going through a dedicated method
@@ -1211,7 +1209,7 @@ final class AppState {
     /// of the three preference properties checks this in didSet so
     /// it doesn't write the just-loaded value straight back to disk
     /// (and trigger a redundant `modelContext.save()`).
-    @ObservationIgnored private var isHydratingPreferences = false
+    private var isHydratingPreferences = false
 
     /// Toggle controlled from the Settings sheet. When ON, the
     /// route-completion event handler plays the macOS system alert
@@ -1385,10 +1383,14 @@ final class AppState {
         guard let ctx = modelContext else { return 0 }
         let target = newName.trimmingCharacters(in: .whitespaces)
         if target == oldName { return 0 }
-        let predicate = #Predicate<Bookmark> { $0.category == oldName }
-        let descriptor = FetchDescriptor<Bookmark>(predicate: predicate)
+        // macOS 13 backport: `#Predicate<Bookmark> { $0.category == oldName }`
+        // becomes a plain closure passed through FetchDescriptor —
+        // ModelContext.fetch filters in-memory.
+        let descriptor = FetchDescriptor<Bookmark>(
+            predicate: { $0.category == oldName })
         guard let matches = try? ctx.fetch(descriptor), !matches.isEmpty else { return 0 }
         for bm in matches { bm.category = target }
+        ctx.bookmarks.flush()
         try? ctx.save()
         bookmarksRevision &+= 1
         return matches.count
@@ -1400,8 +1402,9 @@ final class AppState {
     @discardableResult
     func deleteCategoryWithBookmarks(_ category: String) -> Int {
         guard let ctx = modelContext else { return 0 }
-        let predicate = #Predicate<Bookmark> { $0.category == category }
-        let descriptor = FetchDescriptor<Bookmark>(predicate: predicate)
+        // macOS 13 backport: see comment on renameCategory.
+        let descriptor = FetchDescriptor<Bookmark>(
+            predicate: { $0.category == category })
         guard let matches = try? ctx.fetch(descriptor), !matches.isEmpty else { return 0 }
         for bm in matches { ctx.delete(bm) }
         try? ctx.save()
@@ -1442,7 +1445,7 @@ final class AppState {
     func fetchRecentPlaces(limit: Int = 30) -> [RecentPlace] {
         guard let ctx = modelContext else { return [] }
         var descriptor = FetchDescriptor<RecentPlace>(
-            sortBy: [SortDescriptor(\RecentPlace.createdAt, order: .reverse)]
+            sortBy: { $0.createdAt > $1.createdAt }
         )
         descriptor.fetchLimit = limit
         return (try? ctx.fetch(descriptor)) ?? []
@@ -1468,7 +1471,7 @@ final class AppState {
         // has to match — teleport then navigate to the same place is
         // two intentional actions and shouldn't collapse.
         var descriptor = FetchDescriptor<RecentPlace>(
-            sortBy: [SortDescriptor(\RecentPlace.createdAt, order: .reverse)]
+            sortBy: { $0.createdAt > $1.createdAt }
         )
         descriptor.fetchLimit = 1
         if let last = (try? ctx.fetch(descriptor))?.first,
@@ -1491,7 +1494,7 @@ final class AppState {
         // doesn't expose an offset for `delete` so a manual cleanup
         // is the simplest path.
         var allDesc = FetchDescriptor<RecentPlace>(
-            sortBy: [SortDescriptor(\RecentPlace.createdAt, order: .reverse)]
+            sortBy: { $0.createdAt > $1.createdAt }
         )
         allDesc.fetchLimit = Self.recentPlacesCap + 16
         if let all = try? ctx.fetch(allDesc), all.count > Self.recentPlacesCap {
@@ -1604,7 +1607,7 @@ final class AppState {
         let all: [Bookmark]
         do {
             all = try ctx.fetch(FetchDescriptor<Bookmark>(
-                sortBy: [SortDescriptor(\Bookmark.name)]
+                sortBy: { $0.name < $1.name }
             ))
         } catch {
             lastError = "Couldn't read bookmarks: \(error.localizedDescription)"
@@ -1819,7 +1822,7 @@ final class AppState {
         let all: [Route]
         do {
             all = try ctx.fetch(FetchDescriptor<Route>(
-                sortBy: [SortDescriptor(\Route.name)]
+                sortBy: { $0.name < $1.name }
             ))
         } catch {
             let msg = "Couldn't read routes: \(error.localizedDescription)"
@@ -1880,13 +1883,13 @@ final class AppState {
             return
         }
         let bookmarks = (try? ctx.fetch(FetchDescriptor<Bookmark>(
-            sortBy: [SortDescriptor(\Bookmark.createdAt)],
+            sortBy: { $0.createdAt < $1.createdAt },
         ))) ?? []
         let routes = (try? ctx.fetch(FetchDescriptor<Route>(
-            sortBy: [SortDescriptor(\Route.createdAt)],
+            sortBy: { $0.createdAt < $1.createdAt },
         ))) ?? []
         let presets = (try? ctx.fetch(FetchDescriptor<StopPreset>(
-            sortBy: [SortDescriptor(\StopPreset.createdAt)],
+            sortBy: { $0.createdAt < $1.createdAt },
         ))) ?? []
 
         guard !bookmarks.isEmpty || !routes.isEmpty || !presets.isEmpty else {
@@ -3628,7 +3631,7 @@ final class AppState {
     /// dialog from re-triggering after every reconnect — once the
     /// user has answered (yes or cancel) we leave them alone for the
     /// rest of the session.
-    private var attemptedTahoeAutoElevate: Bool = false
+    @Published private var attemptedTahoeAutoElevate: Bool = false
 
     /// On macOS 26 Tahoe, the system `usbmuxd` only delivers
     /// device-attach events reliably to root subscribers; user-mode
@@ -3757,11 +3760,11 @@ final class AppState {
     /// nil when (a) we haven't fetched yet, (b) the fetch failed,
     /// or (c) we ARE on the latest version. Treat non-nil as "we
     /// have a known-newer release the user should hear about".
-    var latestVersion: String?
+    @Published var latestVersion: String?
     /// Release page / changelog URL from the manifest. Clicked
     /// from the header-bar update badge; nil → badge stays
     /// non-clickable (just informational).
-    var latestVersionURL: URL?
+    @Published var latestVersionURL: URL?
 
     /// One-shot fire-and-forget check. Called from `bootstrap()`;
     /// safe to call again later (e.g. from a manual "check now"

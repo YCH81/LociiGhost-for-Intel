@@ -1,5 +1,4 @@
 import SwiftUI
-import SwiftData
 import AppKit
 
 /// Inline multi-stop panel. Multi-stop is "click on the map a few
@@ -18,9 +17,13 @@ import AppKit
 ///     load via `LoadStopPresetSheet`'s Cancel / Display / Teleport
 ///     confirmation
 struct MultiStopPanel: View {
-    @Environment(AppState.self) private var state
-    @Query(sort: [SortDescriptor(\StopPreset.createdAt, order: .reverse)])
-    private var presets: [StopPreset]
+    @EnvironmentObject private var state: AppState
+    @EnvironmentObject private var modelContext: ModelContext
+    /// macOS 13 backport: replaces `@Query`. Store is ObservableObject,
+    /// SwiftUI re-renders on add / delete / mutation.
+    private var presets: [StopPreset] {
+        modelContext.stopPresets.items.sorted { $0.createdAt > $1.createdAt }
+    }
     @State private var draggingStopID: StagedStop.ID?
     @State private var showingBulkPaste: Bool = false
 
@@ -57,7 +60,6 @@ struct MultiStopPanel: View {
     }
 
     var body: some View {
-        @Bindable var state = state
         VStack(alignment: .leading, spacing: 8) {
             Text("Click anywhere on the map to drop **Stop 1**, **Stop 2**, … in the order you want to visit them. Right-click also offers an Add-as-stop option.")
                 .font(.caption)
@@ -404,10 +406,9 @@ private struct StopDragPayload: Codable, Transferable {
 /// renders the +/- buttons at a low-contrast grey that some users
 /// were misreading as "uninteractive" even when dwell was on.
 struct DwellModeRow: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
 
     var body: some View {
-        @Bindable var state = state
         HStack(spacing: 8) {
             Toggle(isOn: $state.dwellEnabled) {
                 Text("Dwell at each stop",

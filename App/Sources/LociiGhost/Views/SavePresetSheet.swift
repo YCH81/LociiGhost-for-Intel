@@ -5,7 +5,7 @@ import SwiftUI
 /// `state.pendingStops`). Save creates a `StopPreset` and dismisses;
 /// the new preset shows up in the panel's presets list.
 struct SavePresetSheet: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     @Environment(\.dismiss) private var dismiss
 
     @State private var name: String = ""

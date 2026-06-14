@@ -14,7 +14,7 @@ import AppKit
 /// teleport — the iPhone only moves once the user hits the actual
 /// Teleport button.
 struct MapSearchBar: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     @State private var model = MapSearchModel()
     @State private var resolvingTitle: String?
     @State private var statusMessage: String?

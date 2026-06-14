@@ -12,7 +12,7 @@ import SwiftUI
 /// We just discard the name/category fields that the bookmark variant
 /// also captures — stops are coordinate-only.
 struct BulkPasteStopsSheet: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     @Environment(\.dismiss) private var dismiss
 
     @State private var pastedText: String = ""
@@ -49,7 +49,7 @@ struct BulkPasteStopsSheet: View {
                     RoundedRectangle(cornerRadius: 6)
                         .strokeBorder(Color.secondary.opacity(0.25), lineWidth: 0.5)
                 )
-                .onChange(of: pastedText) { _, newValue in
+                .onChange(of: pastedText) { newValue in
                     previewCount = BookmarksJSONService.parseBulkPaste(newValue).count
                 }
 

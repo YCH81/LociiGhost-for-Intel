@@ -18,7 +18,7 @@ import AppKit
 /// chip has a copy button; the others are read-only but the
 /// highlight still helps users learn the layout).
 struct TopStatusBar: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     /// SwiftUI's locale, set by `LociiGhostApp` from the
     /// AppLanguage picker (`.environment(\.locale, …)`). We pass
     /// this into `CountryDisplay.displayName` so the country chip
@@ -364,7 +364,7 @@ struct TopStatusBar: View {
 /// otherwise redrew the whole TopStatusBar tree, contending with
 /// MapKit's per-frame render on a connected device.
 private struct CoordsChip: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
 
     var body: some View {
         HStack(spacing: 5) {
@@ -430,7 +430,7 @@ private struct CoordsChip: View {
 /// two timezones match (or we haven't yet learned the GPS tz) we
 /// hide the bottom row to save horizontal space.
 private struct TimesChip: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     @State private var nowTick: Date = .now
     /// Stored so we only write `nowTick` when the visible string would
     /// actually change. The format below stops at minute precision, so

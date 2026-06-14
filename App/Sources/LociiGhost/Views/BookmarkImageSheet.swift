@@ -23,7 +23,7 @@ struct BookmarkImageSheet: View {
     /// to clear `state.mapPreviewingBookmark`; this closure lets the
     /// presenter decide how.
     let onDismiss: () -> Void
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     /// Bumped to force `AsyncImage` to redo the network fetch when
     /// the user taps Retry on the error state.
     @State private var retryToken: Int = 0

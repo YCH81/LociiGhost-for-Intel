@@ -1,18 +1,16 @@
 import Foundation
-import SwiftData
 
-/// One entry in the "Recent Places" capsule shown on the map. Each
-/// time the user teleports, navigates, searches, or coordinate-jumps,
-/// we append a row here so they can one-click back to where they've
-/// been recently — even across app launches.
+/// One entry in the "Recent Places" capsule shown on the map.
 ///
-/// Capped at ~50 rows total: when the count exceeds the cap during
-/// `AppState.recordRecentPlace(...)`, the oldest entries are pruned.
-/// 50 is a sweet spot — long enough for "the place I jumped to
-/// yesterday" but short enough that the popover list never needs
-/// internal scrolling for a casual user.
-@Model
-final class RecentPlace {
+/// macOS 13 backport: was a SwiftData `@Model`; here a plain `Codable`
+/// class persisted via `Store<RecentPlace>`. AppState's
+/// `recordRecentPlace(...)` keeps the same 50-row cap and dedup rules
+/// — the persistence backend is the only thing that changed.
+final class RecentPlace: PersistentModel {
+    static var storeFileName: String { "recent_places.json" }
+
+    let id: UUID
+
     /// Display name. For search results this is the user's query
     /// (or the resolved place name when geocoding succeeded). For
     /// raw coord taps it's the lat/lng formatted to 5dp.
@@ -20,12 +18,10 @@ final class RecentPlace {
     var lat: Double
     var lng: Double
     /// What the user did to create this entry. Drives the icon and
-    /// the "back" action — a teleport row re-teleports, a navigate
-    /// row re-plans navigation, etc. Stored as the raw string so
-    /// SwiftData's schema doesn't have to learn the enum.
+    /// the "back" action. Stored as the raw string so we don't have
+    /// to teach the persistence layer about the enum.
     var kindRaw: String
-    /// When this happened. Used for sort order (newest first) and
-    /// for the "5m ago / yesterday" relative-time labels.
+    /// When this happened.
     var createdAt: Date
 
     init(
@@ -35,6 +31,7 @@ final class RecentPlace {
         kind: Kind,
         createdAt: Date = .now
     ) {
+        self.id = UUID()
         self.label = label
         self.lat = lat
         self.lng = lng
@@ -46,19 +43,12 @@ final class RecentPlace {
         Kind(rawValue: kindRaw) ?? .teleport
     }
 
-    /// What action produced this entry. The icon + verb shown in the
-    /// popover row come from here, as does the "tap row" behaviour:
-    /// teleport / coord rows immediately re-teleport, search rows
-    /// re-teleport (the resolved location), navigate rows re-plan
-    /// navigation to the same target.
     enum Kind: String, CaseIterable, Codable {
         case teleport
         case navigate
         case search
         case coord
 
-        /// SF Symbol name used in the popover. Keep these small + flat
-        /// — they sit in a 24pt circle next to a single-line label.
         var symbol: String {
             switch self {
             case .teleport: return "scope"
@@ -67,5 +57,31 @@ final class RecentPlace {
             case .coord:    return "circle.grid.cross"
             }
         }
+    }
+
+    // MARK: Codable
+
+    enum CodingKeys: String, CodingKey {
+        case id, label, lat, lng, kindRaw, createdAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
+        self.label = try c.decode(String.self, forKey: .label)
+        self.lat = try c.decode(Double.self, forKey: .lat)
+        self.lng = try c.decode(Double.self, forKey: .lng)
+        self.kindRaw = (try? c.decode(String.self, forKey: .kindRaw)) ?? Kind.teleport.rawValue
+        self.createdAt = (try? c.decode(Date.self, forKey: .createdAt)) ?? .now
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(label, forKey: .label)
+        try c.encode(lat, forKey: .lat)
+        try c.encode(lng, forKey: .lng)
+        try c.encode(kindRaw, forKey: .kindRaw)
+        try c.encode(createdAt, forKey: .createdAt)
     }
 }

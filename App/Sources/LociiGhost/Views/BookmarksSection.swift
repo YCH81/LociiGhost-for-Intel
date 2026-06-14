@@ -1,5 +1,4 @@
 import SwiftUI
-import SwiftData
 
 // MARK: - Sort mode
 
@@ -15,7 +14,7 @@ private enum BookmarkSortMode: String, CaseIterable {
 // MARK: - Drag payload (manual reorder)
 
 /// Transferable token for same-session drag-to-reorder.
-/// Carries the PersistentIdentifier's hash — stable for the process
+/// Carries the UUID's hash — stable for the process
 /// lifetime, never written to disk.
 private struct BookmarkDragPayload: Codable, Transferable {
     let idHash: Int
@@ -44,11 +43,17 @@ private struct BookmarkDragPayload: Codable, Transferable {
 /// • ForEach uses the SwiftData-optimised Identifiable form (not the
 ///   Array(enumerated()) pattern) to preserve SwiftData's diff optimisation.
 struct BookmarksSection: View {
-    @Environment(AppState.self) private var state
-    /// Newest-first from the query; re-sorted in `grouped` when the
-    /// active sort mode isn't `.date`.
-    @Query(sort: [SortDescriptor(\Bookmark.createdAt, order: .reverse)])
-    private var bookmarks: [Bookmark]
+    @EnvironmentObject private var state: AppState
+    @EnvironmentObject private var modelContext: ModelContext
+    /// Newest-first from the store; re-sorted in `grouped` when the
+    /// active sort mode isn't `.date`. macOS 13 backport: replaces
+    /// SwiftData `@Query` with a computed read off the Store; the
+    /// store is an ObservableObject so SwiftUI re-renders on insert /
+    /// delete / mutation.
+    private var bookmarks: [Bookmark] {
+        modelContext.bookmarks.items
+            .sorted { $0.createdAt > $1.createdAt }
+    }
 
     @State private var expanded: Set<String> = []
     @State private var sectionCollapsed: Bool = true
@@ -368,12 +373,12 @@ struct BookmarksSection: View {
         if sortMode == .manual {
             BookmarkRow(bookmark: bm, showDragHandle: true)
                 .background(
-                    draggingHash == bm.persistentModelID.hashValue
+                    draggingHash == bm.id.hashValue
                         ? AnyShapeStyle(Color.lociSage.opacity(0.18))
                         : AnyShapeStyle(Color.clear),
                     in: .rect(cornerRadius: 4)
                 )
-                .draggable(BookmarkDragPayload(idHash: bm.persistentModelID.hashValue)) {
+                .draggable(BookmarkDragPayload(idHash: bm.id.hashValue)) {
                     Text(bm.name)
                         .font(.caption2)
                         .padding(6)
@@ -382,11 +387,11 @@ struct BookmarksSection: View {
                 .dropDestination(for: BookmarkDragPayload.self) { payloads, _ in
                     guard let p = payloads.first else { return false }
                     reorder(in: category, items: items,
-                            sourceHash: p.idHash, beforeHash: bm.persistentModelID.hashValue)
+                            sourceHash: p.idHash, beforeHash: bm.id.hashValue)
                     draggingHash = nil
                     return true
                 } isTargeted: { targeting in
-                    draggingHash = targeting ? bm.persistentModelID.hashValue : nil
+                    draggingHash = targeting ? bm.id.hashValue : nil
                 }
         } else {
             BookmarkRow(bookmark: bm, showDragHandle: false)
@@ -428,8 +433,8 @@ struct BookmarksSection: View {
     ) {
         var mutable = items
         guard
-            let srcIdx = mutable.firstIndex(where: { $0.persistentModelID.hashValue == sourceHash }),
-            let tgtIdx = mutable.firstIndex(where: { $0.persistentModelID.hashValue == beforeHash }),
+            let srcIdx = mutable.firstIndex(where: { $0.id.hashValue == sourceHash }),
+            let tgtIdx = mutable.firstIndex(where: { $0.id.hashValue == beforeHash }),
             srcIdx != tgtIdx
         else { return }
         // move(fromOffsets:toOffset:) inserts *before* toOffset after
@@ -448,7 +453,7 @@ private struct BookmarkRow: View {
     let bookmark: Bookmark
     /// When true, prepends a drag-handle glyph. Only set in manual mode.
     var showDragHandle: Bool = false
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     // v1.13 unified the photo-preview presentation behind
     // `state.mapPreviewingBookmark` and a custom dimmed-backdrop
     // overlay in MainView, so this row no longer hosts its own

@@ -1,34 +1,17 @@
 import Foundation
-import SwiftData
 
-/// User-saved multi-point route — typically the result of a GPX import
-/// of a recorded track (hundreds of points). Like `Bookmark` but stores
-/// an ORDERED LIST of coordinates instead of a single point.
+/// User-saved multi-point route — typically the result of a GPX import.
 ///
-/// Why a separate entity instead of just dropping the imported points
-/// into `pendingStops` like Phase 5.4 originally did?
-///
-///   * GPX recordings of real outdoor activities routinely run to
-///     several hundred trkpts (a 274-point Tokyo walk crashed the
-///     pendingStops UI in v1.2.0). We want to keep the ENTIRE track,
-///     not throw 90% away in a downsample.
-///   * Multi-stop staging is for compose-and-go ad-hoc trips. A
-///     persisted route is a different mental model: "I have this
-///     recorded path, replay it on demand." Different storage,
-///     different sidebar surface, different click-to-execute flow.
-///   * Bookmarks already prove the pattern works — sidebar list,
-///     right-click edit, click → execute. Route reuses every bit
-///     of that ergonomics, just for a polyline instead of a pin.
-///
-/// Storage: the coordinate list is JSON-encoded into a single `String`
-/// rather than a SwiftData relationship. SwiftData CAN store ordered
-/// `[Coordinate]` if Coordinate is `@Model` too, but that means an
-/// owned-objects table with N rows per imported track — expensive
-/// inserts for a 1000-pt track and pointless query overhead given we
-/// always read the whole list as a unit. JSON column is one row, one
-/// migration-free encoding.
-@Model
-final class Route {
+/// macOS 13 backport: was a SwiftData `@Model` on Apple Silicon; here
+/// it's a plain `Codable` class persisted via `Store<Route>`. The
+/// JSON-encoded coordinates blob (`pointsJSON`) is now just a string
+/// field in the encoded Route record; we still expose a typed `points`
+/// accessor that hides encode/decode.
+final class Route: PersistentModel {
+    static var storeFileName: String { "routes.json" }
+
+    let id: UUID
+
     /// User-visible name. Pre-filled from the GPX filename on import,
     /// editable via the same sheet pattern bookmarks use.
     var name: String
@@ -37,19 +20,17 @@ final class Route {
     /// string means uncategorised; the sidebar lifts those to the top.
     var category: String
 
-    /// SF Symbol name shown in the sidebar row. Defaults to a generic
-    /// path-shaped glyph so a bare import still renders cleanly.
+    /// SF Symbol name shown in the sidebar row.
     var iconSymbol: String
 
     /// JSON-encoded `[Coordinate]`. We keep the encoded form on disk so
-    /// schema migrations stay cheap; the Swift API exposes a typed
-    /// `points` getter / setter that hides the encode/decode.
+    /// migration stays cheap; the Swift API exposes a typed `points`
+    /// getter / setter that hides the encode/decode.
     var pointsJSON: String
 
     /// Cached point count so list rows don't have to decode the whole
     /// blob just to render "(274 pts)". Kept in sync by the points
-    /// setter — if you mutate `pointsJSON` directly you'll desync this,
-    /// so don't.
+    /// setter.
     var pointCount: Int
 
     var createdAt: Date
@@ -61,20 +42,18 @@ final class Route {
         iconSymbol: String = "point.bottomleft.forward.to.point.topright.scurvepath.fill",
         createdAt: Date = .now
     ) {
+        self.id = UUID()
         self.name = name
         self.category = category
         self.iconSymbol = iconSymbol
         self.createdAt = createdAt
-        // Encode through the same helper the setter uses so the JSON
-        // shape is consistent and pointCount stays accurate.
         let encoded = (try? JSONEncoder().encode(points)) ?? Data()
         self.pointsJSON = String(data: encoded, encoding: .utf8) ?? "[]"
         self.pointCount = points.count
     }
 
     /// Decode the persisted JSON back into a usable list. Returns an
-    /// empty array if the blob is corrupt — the click-to-execute flow
-    /// no-ops on empty rather than crashing.
+    /// empty array if the blob is corrupt.
     var points: [Coordinate] {
         get {
             guard let data = pointsJSON.data(using: .utf8) else { return [] }
@@ -85,5 +64,34 @@ final class Route {
             pointsJSON = String(data: encoded, encoding: .utf8) ?? "[]"
             pointCount = newValue.count
         }
+    }
+
+    // MARK: Codable
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, category, iconSymbol, pointsJSON, pointCount, createdAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
+        self.name = try c.decode(String.self, forKey: .name)
+        self.category = (try? c.decode(String.self, forKey: .category)) ?? ""
+        self.iconSymbol = (try? c.decode(String.self, forKey: .iconSymbol))
+            ?? "point.bottomleft.forward.to.point.topright.scurvepath.fill"
+        self.pointsJSON = (try? c.decode(String.self, forKey: .pointsJSON)) ?? "[]"
+        self.pointCount = (try? c.decode(Int.self, forKey: .pointCount)) ?? 0
+        self.createdAt = (try? c.decode(Date.self, forKey: .createdAt)) ?? .now
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encode(category, forKey: .category)
+        try c.encode(iconSymbol, forKey: .iconSymbol)
+        try c.encode(pointsJSON, forKey: .pointsJSON)
+        try c.encode(pointCount, forKey: .pointCount)
+        try c.encode(createdAt, forKey: .createdAt)
     }
 }

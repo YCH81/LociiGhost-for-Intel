@@ -1,8 +1,7 @@
 import SwiftUI
 import MapKit
 import CoreLocation
-import Observation
-import SwiftData
+import Combine
 import LociiGhostCore
 
 /// SwiftUI host for an MKMapView with three logical layers:
@@ -21,7 +20,7 @@ import LociiGhostCore
 ///    target. Apple's gesture recogniser cooperates with the map's own
 ///    pan/zoom because we set delaysPrimaryMouseButtonEvents = false.
 struct MapContainerView: NSViewRepresentable {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
 
     func makeCoordinator() -> Coordinator {
         Coordinator(state: state)
@@ -213,7 +212,7 @@ struct MapContainerView: NSViewRepresentable {
         /// Bookmark-pin cache. Key is the SwiftData persistent id so we
         /// can diff fetched results against the current map state
         /// without rebuilding from scratch every revision bump.
-        private var bookmarkAnnotations: [PersistentIdentifier: BookmarkAnnotation] = [:]
+        private var bookmarkAnnotations: [UUID: BookmarkAnnotation] = [:]
         /// Last bookmarksRevision applied to the map; -1 forces the
         /// first sync after the overlay is enabled.
         private var lastBookmarksRevision: Int = -1
@@ -235,60 +234,25 @@ struct MapContainerView: NSViewRepresentable {
             self.state = state
         }
 
-        // MARK: v1.11.2 round 20 — withObservationTracking loop
+        // MARK: macOS 13 backport — Combine observation loop
 
-        /// Kicks off the standalone observation loop. From this point
-        /// MapKit updates are driven by `withObservationTracking`,
-        /// NOT by SwiftUI's view body re-evaluation. The map view is
-        /// effectively decoupled from MainView's render cycle.
+        /// On Apple Silicon this used `withObservationTracking` (macOS
+        /// 14+) to subscribe to a curated set of @Observable AppState
+        /// properties. On macOS 13 AppState is an ObservableObject, so
+        /// we subscribe to its `objectWillChange` publisher instead.
+        /// Coarser (we re-apply on ANY AppState change rather than just
+        /// the ones the original closure listed) but functionally
+        /// equivalent — the apply path is cheap enough that the extra
+        /// triggers don't show up in instruments.
+        private var stateObserver: AnyCancellable?
+
         func startObserving() {
-            scheduleNextObservation()
+            stateObserver = state.objectWillChange
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in
+                    self?.applyStateToMap()
+                }
             applyStateToMap()
-        }
-
-        /// Subscribe to one round of state mutations. The closure
-        /// passed to `withObservationTracking` reads every state
-        /// property whose change should trigger a MapKit refresh.
-        /// `onChange` fires once on the next mutation of any of those
-        /// properties, dispatches an apply pass, and re-subscribes
-        /// so the loop continues.
-        ///
-        /// Note: properties read inside this closure form the
-        /// subscription set. To avoid pulling in CoreLocation's
-        /// 1 Hz publisher we ONLY read `state.macLocation.*` when
-        /// `state.currentMapFocus == nil` (i.e. the Mac pin is
-        /// actually going to render).
-        private func scheduleNextObservation() {
-            withObservationTracking { [self] in
-                _ = state.activeRoute
-                _ = state.activeRouteIsStraightLine
-                _ = state.activeWaypoints
-                _ = state.pendingStops
-                _ = state.previewRoute
-                _ = state.previewIsStraightLine
-                _ = state.activeDestination
-                _ = state.searchPreviewCoord
-                _ = state.randomWalkPreviewCenter
-                _ = state.randomWalkPreviewRadiusM
-                _ = state.randomWalk
-                _ = state.currentMapFocus
-                _ = state.isVirtualMapSelected
-                _ = state.pendingMapFly
-                _ = state.mapTileLayer
-                _ = state.showBookmarksOnMap
-                _ = state.bookmarksRevision
-                _ = state.showS2GridOnMap
-                _ = state.s2GridLevel
-                if state.currentMapFocus == nil {
-                    _ = state.macLocation.coordinate
-                }
-            } onChange: { [weak self] in
-                Task { @MainActor in
-                    guard let self else { return }
-                    self.applyStateToMap()
-                    self.scheduleNextObservation()
-                }
-            }
         }
 
         /// Push the current state snapshot onto MKMapView. Same work
@@ -337,7 +301,7 @@ struct MapContainerView: NSViewRepresentable {
                 guard let ctx = state.bookmarkFetchContext else { return [] }
                 return (try? ctx.fetch(FetchDescriptor<Bookmark>())) ?? []
             }()
-            let fetchedIDs = Set(fetched.map(\.persistentModelID))
+            let fetchedIDs = Set(fetched.map(\.id))
 
             var toRemove: [BookmarkAnnotation] = []
             for (id, ann) in bookmarkAnnotations where !fetchedIDs.contains(id) {
@@ -350,7 +314,7 @@ struct MapContainerView: NSViewRepresentable {
 
             var toAdd: [BookmarkAnnotation] = []
             for bm in fetched {
-                if let existing = bookmarkAnnotations[bm.persistentModelID] {
+                if let existing = bookmarkAnnotations[bm.id] {
                     // Keep the same annotation instance to preserve
                     // MapKit's view recycling — only push field updates.
                     if existing.coordinate.latitude != bm.lat ||
@@ -365,7 +329,7 @@ struct MapContainerView: NSViewRepresentable {
                     existing.hasImage = (bm.imageURL?.isEmpty == false)
                 } else {
                     let ann = BookmarkAnnotation(
-                        persistentID: bm.persistentModelID,
+                        persistentID: bm.id,
                         hasImage: bm.imageURL?.isEmpty == false,
                     )
                     ann.coordinate = CLLocationCoordinate2D(
@@ -373,7 +337,7 @@ struct MapContainerView: NSViewRepresentable {
                     )
                     ann.title = bm.name
                     ann.subtitle = bm.category.isEmpty ? nil : bm.category
-                    bookmarkAnnotations[bm.persistentModelID] = ann
+                    bookmarkAnnotations[bm.id] = ann
                     toAdd.append(ann)
                 }
             }
@@ -1365,8 +1329,10 @@ struct MapContainerView: NSViewRepresentable {
                   let ctx = state.bookmarkFetchContext
             else { return }
             let pid = ann.persistentID
-            let predicate = #Predicate<Bookmark> { $0.persistentModelID == pid }
-            var descriptor = FetchDescriptor<Bookmark>(predicate: predicate)
+            // macOS 13 backport: closure-based filter instead of
+            // SwiftData `#Predicate` macro.
+            var descriptor = FetchDescriptor<Bookmark>(
+                predicate: { $0.id == pid })
             descriptor.fetchLimit = 1
             if let match = (try? ctx.fetch(descriptor))?.first {
                 state.mapPreviewingBookmark = match
@@ -1460,12 +1426,12 @@ private final class DestinationAnnotation: MKPointAnnotation {}
 /// persistent id so the click-handler can resolve the matching
 /// `Bookmark` model object on demand and present its photo sheet.
 private final class BookmarkAnnotation: MKPointAnnotation {
-    let persistentID: PersistentIdentifier
+    let persistentID: UUID
     /// Cached at sync time so the callout accessory view can decide
     /// whether to render a "view photo" button without re-fetching
     /// the Bookmark per render pass.
     var hasImage: Bool
-    init(persistentID: PersistentIdentifier, hasImage: Bool) {
+    init(persistentID: UUID, hasImage: Bool) {
         self.persistentID = persistentID
         self.hasImage = hasImage
         super.init()

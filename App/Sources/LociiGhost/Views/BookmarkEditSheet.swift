@@ -11,7 +11,7 @@ import SwiftUI
 /// and the sheet dismisses by clearing whichever AppState field
 /// triggered it.
 struct BookmarkEditSheet: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     @Environment(\.dismiss) private var dismiss
 
     /// Set in init from whichever AppState field was non-nil. A

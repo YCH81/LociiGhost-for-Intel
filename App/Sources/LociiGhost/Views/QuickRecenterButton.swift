@@ -11,7 +11,7 @@ import SwiftUI
 ///    proxy. Fly there in blue-puck mode.
 /// 3. If neither is known yet, the button stays disabled with a hint.
 struct QuickRecenterButton: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     @State private var hovering = false
 
     var body: some View {

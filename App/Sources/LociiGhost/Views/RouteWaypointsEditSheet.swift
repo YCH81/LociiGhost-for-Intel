@@ -13,7 +13,7 @@ import SwiftUI
 /// on the map. The on-disk Route is only touched on Save Changes;
 /// Cancel and Run-once leave it alone.
 struct RouteWaypointsEditSheet: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     @Environment(\.dismiss) private var dismiss
 
     let route: Route

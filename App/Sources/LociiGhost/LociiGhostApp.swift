@@ -1,5 +1,4 @@
 import SwiftUI
-import SwiftData
 import LociiGhostCore
 
 /// User-selectable UI language. `system` means "follow whatever
@@ -44,7 +43,8 @@ enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
 
 @main
 struct LociiGhostApp: App {
-    @State private var appState = AppState()
+    @StateObject private var appState = AppState()
+    @StateObject private var modelContext = ModelContext()
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     /// Persisted user language choice. Default `.system` defers to
     /// the macOS-wide language preference — so a fresh install Just
@@ -71,45 +71,17 @@ struct LociiGhostApp: App {
         UserDefaults.standard.set(["zh-Hant", "en"], forKey: "AppleLanguages")
     }
 
-    /// SwiftData container holding `AppPreferences` (Phase 5.2) and
-    /// future bookmarks (Phase 5.3). Stored under the same Application
-    /// Support directory the daemon uses, so a "wipe LociiGhost" via
-    /// the cleanup script clears app preferences too. We force the
-    /// store URL explicitly so the file ends up in the LociiGhost
-    /// folder rather than SwiftData's default `~/Library/Containers/...`
-    /// path.
-    private let modelContainer: ModelContainer = {
-        let dir = FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appending(path: "LociiGhost", directoryHint: .isDirectory)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let url = dir.appending(path: "preferences.store")
-        let config = ModelConfiguration(url: url)
-        do {
-            return try ModelContainer(
-                for: AppPreferences.self, Bookmark.self, Route.self, RecentPlace.self,
-                     StopPreset.self,
-                configurations: config,
-            )
-        } catch {
-            // If the store is unreadable (schema change, corruption),
-            // drop back to an in-memory store so the app still launches
-            // — the user just loses persisted prefs for this session.
-            NSLog("LociiGhost: SwiftData container failed (%@); falling back to in-memory",
-                  String(describing: error))
-            let mem = ModelConfiguration(isStoredInMemoryOnly: true)
-            return try! ModelContainer(
-                for: AppPreferences.self, Bookmark.self, Route.self, RecentPlace.self,
-                     StopPreset.self,
-                configurations: mem,
-            )
-        }
-    }()
+    // macOS 13 backport: the SwiftData ModelContainer is replaced by
+    // our `ModelContext` shim (see Models/ModelStoreShim.swift) — JSON
+    // files per model type under Application Support/LociiGhost/.
+    // `modelContext` is held in @StateObject above so its per-Store
+    // ObservableObject lifetime tracks the scene.
 
     var body: some Scene {
         WindowGroup("LociiGhost for Intel") {
             MainView(appLanguage: $appLanguage)
-                .environment(appState)
+                .environmentObject(appState)
+                .environmentObject(modelContext)
                 .environment(\.locale, appLanguage.locale)
                 // v1.9.4 brand tint. Reads `appState.appearanceMode`
                 // so the user's choice in Settings → Appearance flips
@@ -134,7 +106,7 @@ struct LociiGhostApp: App {
                 .frame(minWidth: 1320, minHeight: 640)
                 .task {
                     AppDelegate.sharedAppState = appState
-                    appState.attachModelContext(modelContainer.mainContext)
+                    appState.attachModelContext(modelContext)
                     await appState.bootstrap()
                     // macOS hands keyboard focus to the first focusable
                     // text field when a SwiftUI window opens — that's
@@ -145,7 +117,6 @@ struct LociiGhostApp: App {
                     NSApp.windows.first?.makeFirstResponder(nil)
                 }
         }
-        .modelContainer(modelContainer)
         .windowResizability(.contentSize)
         .commands {
             CommandGroup(replacing: .newItem) {}        // hide File > New
@@ -174,7 +145,7 @@ struct LociiGhostApp: App {
         // Standard Cmd-, opens our SettingsView.
         Settings {
             SettingsView(appLanguage: $appLanguage)
-                .environment(appState)
+                .environmentObject(appState)
                 .tint(appState.appearanceMode.tint)
         }
     }

@@ -11,11 +11,10 @@ import SwiftUI
 ///   * both pieces sit inside the same `Menu`, so clicking either
 ///     opens the layer picker
 struct MapLayerPicker: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     @State private var hovering = false
 
     var body: some View {
-        @Bindable var state = state
         Menu {
             ForEach(MapTileLayer.allCases) { layer in
                 Button {

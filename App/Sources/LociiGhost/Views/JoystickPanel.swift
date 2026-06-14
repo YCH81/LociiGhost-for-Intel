@@ -5,7 +5,7 @@ import SwiftUI
 /// the sheet version used (an invisible focused TextField + onKeyPress)
 /// — but compact enough to live in a 260-pt sidebar slot.
 struct JoystickPanel: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
 
     @State private var keysHeld: Set<MoveKey> = []
 

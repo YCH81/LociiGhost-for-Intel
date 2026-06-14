@@ -1,5 +1,4 @@
 import SwiftUI
-import SwiftData
 
 /// Power-user management surface for the bookmarks store.
 ///
@@ -14,9 +13,16 @@ import SwiftData
 /// result each render so deletes don't leave stale ids behind.
 struct BookmarkManagerSheet: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(AppState.self) private var state
-    @Query(sort: [SortDescriptor(\Bookmark.createdAt, order: .reverse)])
-    private var bookmarks: [Bookmark]
+    @EnvironmentObject private var state: AppState
+    @EnvironmentObject private var modelContext: ModelContext
+    /// macOS 13 backport: SwiftData's `@Query` is macOS 14+. The
+    /// substitute pattern reads directly off the Store and sorts in
+    /// memory — same sort key, same observable behaviour (Store is
+    /// ObservableObject and we observe modelContext as a whole).
+    private var bookmarks: [Bookmark] {
+        modelContext.bookmarks.items
+            .sorted { $0.createdAt > $1.createdAt }
+    }
 
     private enum Tab: String, CaseIterable, Identifiable {
         case bookmarks, categories
@@ -26,7 +32,7 @@ struct BookmarkManagerSheet: View {
 
     // Bookmarks-tab state
     @State private var search: String = ""
-    @State private var selection: Set<PersistentIdentifier> = []
+    @State private var selection: Set<UUID> = []
     @State private var bulkSheet: BulkSheetKind?
     private enum BulkSheetKind: Identifiable {
         case move, prefix, suffix
@@ -140,7 +146,7 @@ struct BookmarkManagerSheet: View {
     /// live @Query so a delete-then-act flow can't operate on tombstones.
     private var selectedBookmarks: [Bookmark] {
         let set = selection
-        return bookmarks.filter { set.contains($0.persistentModelID) }
+        return bookmarks.filter { set.contains($0.id) }
     }
 
     /// Categories grouped with counts and a stable display name.
@@ -216,9 +222,9 @@ struct BookmarkManagerSheet: View {
             Spacer(minLength: 12)
             Toggle(isOn: Binding(
                 get: { !filteredBookmarks.isEmpty &&
-                       filteredBookmarks.allSatisfy { selection.contains($0.persistentModelID) } },
+                       filteredBookmarks.allSatisfy { selection.contains($0.id) } },
                 set: { on in
-                    let ids = filteredBookmarks.map(\.persistentModelID)
+                    let ids = filteredBookmarks.map(\.id)
                     if on { selection.formUnion(ids) }
                     else  { selection.subtract(ids) }
                 }
@@ -269,7 +275,7 @@ struct BookmarkManagerSheet: View {
                     .padding(.vertical, 2)
                     .background(Color.secondary.opacity(0.12), in: .capsule)
             }
-            .tag(bm.persistentModelID)
+            .tag(bm.id)
         }
         .listStyle(.inset)
     }

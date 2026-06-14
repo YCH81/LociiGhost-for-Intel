@@ -9,7 +9,7 @@ import LociiGhostCore
 /// would feel oversized for the amount of content.
 struct SettingsView: View {
     @Binding var appLanguage: AppLanguage
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     @Environment(\.dismiss) private var dismiss
 
     @State private var googleKeyDraft: String = ""
@@ -88,7 +88,7 @@ struct SettingsView: View {
         .frame(minWidth: 580, minHeight: 660)
         .sheet(isPresented: $showingBulkPasteSheet) {
             BulkPasteBookmarksSheet()
-                .environment(state)
+                .environmentObject(state)
         }
         .onAppear {
             googleKeyDraft = state.googleGeocodeAPIKey ?? ""

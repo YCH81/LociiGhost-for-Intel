@@ -21,10 +21,9 @@ struct ControlPanel: View {
     /// Multi-Stop panel; X here is purely a minimise gesture.
     let onDismiss: () -> Void
 
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
 
     var body: some View {
-        @Bindable var state = state
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 Image(systemName: "list.bullet.below.rectangle")

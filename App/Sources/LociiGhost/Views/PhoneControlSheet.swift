@@ -10,7 +10,7 @@ import SwiftUI
 /// PIN here NEVER leave this Mac except through the user typing
 /// them into the phone.
 struct PhoneControlSheet: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {

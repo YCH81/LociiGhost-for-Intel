@@ -13,7 +13,7 @@ import SwiftUI
 /// dismisses (the imported coordinates are dropped on cancel — the
 /// user can re-import the GPX if they change their mind).
 struct RouteEditSheet: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     @Environment(\.dismiss) private var dismiss
 
     /// In CREATE mode: the parsed GPX coordinates and a filename

@@ -9,7 +9,7 @@ import SwiftUI
 /// the user clicks Add (or Cancel). The toast at the bottom of the
 /// map shows how many entries were actually inserted vs. skipped.
 struct BulkPasteBookmarksSheet: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     @Environment(\.dismiss) private var dismiss
 
     @State private var pastedText: String = ""
@@ -60,7 +60,7 @@ struct BulkPasteBookmarksSheet: View {
                     RoundedRectangle(cornerRadius: 6)
                         .strokeBorder(Color.secondary.opacity(0.25), lineWidth: 0.5)
                 )
-                .onChange(of: pastedText) { _, newValue in
+                .onChange(of: pastedText) { newValue in
                     previewCount = BookmarksJSONService.parseBulkPaste(newValue).count
                 }
 

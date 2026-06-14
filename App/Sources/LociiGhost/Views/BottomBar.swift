@@ -15,7 +15,7 @@ private enum SpeedMode: Hashable {
 /// deliberately keep this bar visible even when no device is selected --
 /// the empty state itself is information ("connect a device to begin").
 struct BottomBar: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     @State private var showClearStopsAlert = false
     @State private var showClearAllConfirm = false
 
@@ -287,7 +287,7 @@ struct BottomBar: View {
 /// state.navigation (1 Hz) only re-renders this one block — not the
 /// parent BottomBar body and not the ViewThatFits double-measure pass.
 private struct NavigationProgressBlock: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
 
     var body: some View {
         if let nav = state.navigation {
@@ -371,7 +371,7 @@ private struct NavigationProgressBlock: View {
 /// The ✕ button clears the override and collapses this field; the user
 /// can also click any preset segment in the travel-mode picker.
 private struct CustomSpeedField: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     let udid: String
 
     @State private var draft: String = ""

@@ -23,7 +23,7 @@ import AppKit
 ///      clear() inside the animation window
 ///   8. User swipes down on phone → game claims reward at A
 struct GoldDittoPanel: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
 
     /// "A" coordinate string the user types or pastes. Persisted
     /// across launches so they don't have to retype their real

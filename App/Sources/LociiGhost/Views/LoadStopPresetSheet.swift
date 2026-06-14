@@ -17,7 +17,7 @@ import SwiftUI
 /// the points, don't move the iPhone" as a distinct flow from "I'm
 /// going to start the route, teleport me there".
 struct LoadStopPresetSheet: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     @Environment(\.dismiss) private var dismiss
 
     let preset: StopPreset

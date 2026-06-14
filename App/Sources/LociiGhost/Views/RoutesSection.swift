@@ -1,5 +1,4 @@
 import SwiftUI
-import SwiftData
 
 /// Sidebar block listing the user's saved Routes (typically GPX
 /// imports). One click on a row asks the daemon to teleport to the
@@ -11,9 +10,13 @@ import SwiftData
 /// section headers are click-to-collapse, newest-first within each
 /// category. Empty state walks the user through Cmd-O to import.
 struct RoutesSection: View {
-    @Environment(AppState.self) private var state
-    @Query(sort: [SortDescriptor(\Route.createdAt, order: .reverse)])
-    private var routes: [Route]
+    @EnvironmentObject private var state: AppState
+    @EnvironmentObject private var modelContext: ModelContext
+    /// macOS 13 backport: replaces `@Query`. Store is ObservableObject,
+    /// SwiftUI re-renders on add / delete / mutation.
+    private var routes: [Route] {
+        modelContext.routes.items.sorted { $0.createdAt > $1.createdAt }
+    }
 
     /// Per-category collapse state. Same shape as BookmarksSection.
     @State private var collapsed: Set<String> = []
@@ -155,7 +158,7 @@ struct RoutesSection: View {
 
 private struct RouteRow: View {
     let route: Route
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     /// v1.11.2 round 14: re-introduce hover-show inline buttons.
     /// State is local to RouteRow so hover only re-evaluates this
     /// one row, not the entire RoutesSection. The hover effect is

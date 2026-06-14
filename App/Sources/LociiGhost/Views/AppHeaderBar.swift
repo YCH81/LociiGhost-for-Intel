@@ -14,10 +14,13 @@ import LociiGhostCore
 /// expansion / customise sheet) and because the standard window
 /// chrome already gets crowded by Settings's window controls.
 struct AppHeaderBar: View {
-    @Environment(AppState.self) private var state
-    /// SwiftUI's macOS 14+ programmatic Settings opener. Triggered
-    /// from the gear button we sit left of the language toggle.
-    @Environment(\.openSettings) private var openSettings
+    @EnvironmentObject private var state: AppState
+    /// macOS 13 backport: SwiftUI's `\.openSettings` env value is
+    /// macOS 14+. Fire the standard `showSettingsWindow:` selector
+    /// instead — same result, available since the dawn of AppKit.
+    private func openSettings() {
+        NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+    }
     /// Bound from `LociiGhostApp` where the @AppStorage lives — passing
     /// it down rather than re-reading the storage in this view keeps
     /// the source-of-truth single-rooted and lets the toggle button
@@ -107,7 +110,6 @@ struct AppHeaderBar: View {
     /// Settings → … just because they want to read a corner of the
     /// map mid-trip.
     private var autoRecenterToggle: some View {
-        @Bindable var state = state
         return Button {
             state.mapAutoRecenter.toggle()
         } label: {
@@ -260,7 +262,6 @@ struct AppHeaderBar: View {
     // pills' worth of header real estate.
 
     private var s2GridButton: some View {
-        @Bindable var state = state
         return Button {
             showingS2Picker.toggle()
         } label: {
@@ -311,7 +312,7 @@ struct AppHeaderBar: View {
 // MARK: - S2 grid popover
 
 private struct S2GridPopover: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
 
     /// Levels offered in the picker. Spec defaults to L17 (Pikmin
     /// Bloom decor) but the wider range lets the user zoom in to
@@ -319,7 +320,6 @@ private struct S2GridPopover: View {
     private let levels: ClosedRange<Int> = 13...20
 
     var body: some View {
-        @Bindable var state = state
         VStack(alignment: .leading, spacing: 12) {
             // Title — names the feature so the popover reads as one
             // settings unit rather than a bare toggle.

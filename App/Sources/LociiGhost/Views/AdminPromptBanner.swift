@@ -7,7 +7,7 @@ import SwiftUI
 /// on its own as the app re-attaches to the freshly-spawned root
 /// daemon.
 struct AdminPromptBanner: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
 
     var body: some View {
         if shouldShow {

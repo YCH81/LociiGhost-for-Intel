@@ -7,7 +7,7 @@ import SwiftUI
 /// which then overrides the profile's default everywhere a route or
 /// mode reads the effective speed.
 struct SpeedPicker: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     @State private var customInput: String = ""
 
     /// Current effective speed (custom override → profile default).
@@ -16,7 +16,6 @@ struct SpeedPicker: View {
     }
 
     var body: some View {
-        @Bindable var state = state
         VStack(alignment: .leading, spacing: 6) {
             Picker("", selection: $state.travelProfile) {
                 ForEach(TravelProfile.allCases) { p in
@@ -25,7 +24,7 @@ struct SpeedPicker: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .onChange(of: state.travelProfile) { _, _ in
+            .onChange(of: state.travelProfile) { _ in
                 // Picking a preset means "use this preset's speed",
                 // which logically clears any prior custom override.
                 state.customSpeedMps = nil

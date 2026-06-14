@@ -6,7 +6,7 @@ import SwiftUI
 /// underneath the mode-button row, so the user never leaves the
 /// sidebar to configure or operate a mode.
 struct MovementModesSection: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     @State private var sectionCollapsed: Bool = false
     /// Holds the user's mode-switch request while we wait on the
     /// "Stop current route?" confirmation alert. nil means no pending
@@ -21,7 +21,6 @@ struct MovementModesSection: View {
     }
 
     var body: some View {
-        @Bindable var state = state
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Image(systemName: "figure.walk.motion")

@@ -5,7 +5,7 @@ import SwiftUI
 /// modal. Speed comes from the shared SpeedPicker so it matches the
 /// presets used by Navigate and the other modes.
 struct RandomWalkPanel: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
 
     @State private var radiusM: Double = 200
     /// Persisted across launches via @AppStorage — users who prefer
@@ -152,19 +152,19 @@ struct RandomWalkPanel: View {
         Color.clear
             .onAppear { syncPreviewToMap() }
             .onDisappear { clearPreviewOnMap() }
-            .onChange(of: radiusM) { _, _ in syncPreviewToMap() }
+            .onChange(of: radiusM) { _ in syncPreviewToMap() }
             // v1.11.2 perf: guard against 1 Hz re-renders.
             // simulatedLocation updates every position event; writing
             // randomWalkPreviewCenter on every tick cascades into
             // MapContainerView's observation loop. Gate so we only
             // sync when the panel is in preview state (walk not running).
-            .onChange(of: state.simulatedLocation) { _, _ in
+            .onChange(of: state.simulatedLocation) { _ in
                 guard !state.randomWalkActive else { return }
                 syncPreviewToMap()
             }
             // macLocation fires at CoreLocation's own cadence (~1 Hz).
             // Same guard — only sync when idle.
-            .onChange(of: state.macLocation.coordinate?.latitude ?? 0) { _, _ in
+            .onChange(of: state.macLocation.coordinate?.latitude ?? 0) { _ in
                 guard !state.randomWalkActive else { return }
                 syncPreviewToMap()
             }

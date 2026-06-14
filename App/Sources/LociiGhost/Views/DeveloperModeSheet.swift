@@ -9,7 +9,7 @@ import SwiftUI
 /// actually finished.
 struct DeveloperModeSheet: View {
     let device: DeviceVM
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     @Environment(\.dismiss) private var dismiss
 
     @State private var isRevealing = false

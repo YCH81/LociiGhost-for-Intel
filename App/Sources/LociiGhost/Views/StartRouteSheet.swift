@@ -15,7 +15,7 @@ import SwiftUI
 /// drains. User Stop emits `stopped` (not `idle`), which clears
 /// `loopContext` and breaks the cycle.
 struct StartRouteSheet: View {
-    @Environment(AppState.self) private var state
+    @EnvironmentObject private var state: AppState
     @Environment(\.dismiss) private var dismiss
 
     let route: Route
