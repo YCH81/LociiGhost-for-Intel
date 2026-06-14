@@ -1,0 +1,5 @@
+{
+  "version": "1.14.0",
+  "url": "https://drive.google.com/drive/folders/120WcPQLsSddBR_A4hDipw4USQGbMFHlf?usp=sharing",
+  "notes": "v1.14.0 — 新增 S2 地圖網格系統（皮克敏 decor 格子視覺化），L13–L20 切換，視野過大自動降階。修正：隨機漫步跨裝置切換時計畫路徑與中心圓圈消失、切換移動模式時 daemon 走者速度沒實際套用（現在會自動 stop+restart 套用新速度）。"
+}

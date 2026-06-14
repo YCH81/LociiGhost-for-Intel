@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Google tag (gtag.js) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-HHZLEVX8XC"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+
+  gtag('config', 'G-HHZLEVX8XC');
+
+  // Outbound click tracking (download / LINE)
+  document.addEventListener('click', function(e) {
+    var a = e.target.closest('a');
+    if (!a || !a.href) return;
+    var href = a.href;
+    var label = (a.textContent || '').trim().slice(0, 100);
+    if (href.indexOf('drive.google.com') !== -1) {
+      gtag('event', 'click_download', {
+        link_url: href,
+        link_text: label
+      });
+    } else if (href.indexOf('line.me') !== -1) {
+      var lineType = href.indexOf('/ti/g2/') !== -1 ? 'community' : 'oa';
+      gtag('event', 'click_join_line', {
+        line_type: lineType,
+        link_url: href,
+        link_text: label
+      });
+    }
+  });
+</script>
+<title>LociiGhost — iPhone GPS Spoofing Tool</title>
+<meta name="description" content="iPhone GPS spoofing tool — Apple-Silicon-native macOS app, a complete Swift rewrite informed by LocWarp's concept and partial code reference (keezxc1223, MIT).">
+<style>
+  :root {
+    --bg: #f5f4ee;
+    --ink: #2d3748;
+    --sage: #7fa389;
+    --sage-dark: #5f836a;
+    --muted: #6b7280;
+    --hairline: #d4d4c8;
+    --card-bg: #ffffff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font: 16px/1.7 -apple-system, BlinkMacSystemFont, "Helvetica Neue",
+          "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+  .container {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 64px 24px 96px;
+    position: relative;
+  }
+  .lang-switcher {
+    position: absolute;
+    top: 24px;
+    right: 24px;
+    font-size: 13px;
+  }
+  .lang-switcher a {
+    color: var(--muted);
+    border: none;
+    padding: 4px 10px;
+    border-radius: 6px;
+    margin-left: 2px;
+  }
+  .lang-switcher a.active {
+    color: var(--ink);
+    background: rgba(127,163,137,0.18);
+    font-weight: 600;
+    border: none;
+  }
+  .lang-switcher a:hover {
+    color: var(--ink);
+    border: none;
+  }
+  .lang-switcher .sponsor-link {
+    color: var(--sage-dark);
+    margin-right: 4px;
+  }
+  .lang-switcher .sponsor-link:hover {
+    color: var(--ink);
+    background: rgba(127,163,137,0.18);
+  }
+  .lang-switcher .sep {
+    color: var(--hairline);
+    margin: 0 4px;
+  }
+  header { margin-bottom: 40px; }
+  h1 {
+    margin: 0 0 10px;
+    font-size: 40px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .tagline {
+    color: var(--muted);
+    margin: 0;
+    font-size: 17px;
+  }
+  h2 {
+    margin: 40px 0 12px;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  p { margin: 8px 0; }
+  .card {
+    background: var(--card-bg);
+    border: 1px solid var(--hairline);
+    border-radius: 12px;
+    padding: 22px 26px;
+    margin: 16px 0;
+  }
+  .card h2 { margin-top: 0; color: var(--sage-dark); font-size: 17px; }
+  .disclaimer-card {
+    background: rgba(255, 240, 220, 0.55);
+    border-color: rgba(212, 142, 64, 0.35);
+  }
+  .disclaimer-card h2 { color: #b76e2c; }
+  .disclaimer-card ul {
+    margin: 8px 0 0;
+    padding-left: 20px;
+  }
+  .disclaimer-card li {
+    margin: 6px 0;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  .version-line {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin: 0 0 8px;
+  }
+  .version-line strong { font-size: 22px; font-weight: 700; }
+  .status-pill {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: rgba(127,163,137,0.15);
+    color: var(--sage-dark);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .meta { color: var(--muted); font-size: 14px; margin-top: 12px; }
+  a {
+    color: var(--sage-dark);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(127,163,137,0.4);
+    transition: border-color 0.15s, color 0.15s;
+  }
+  a:hover {
+    color: var(--ink);
+    border-bottom-color: var(--ink);
+  }
+  .kofi-button {
+    display: inline-block;
+    margin-top: 6px;
+    padding: 11px 22px;
+    background: #FF5E5B;
+    color: white !important;
+    border-radius: 8px;
+    border: none;
+    font-weight: 600;
+    font-size: 15px;
+    letter-spacing: 0.01em;
+    transition: background 0.15s, transform 0.05s;
+  }
+  .kofi-button:hover {
+    background: #e54541;
+    color: white !important;
+    border: none;
+  }
+  .kofi-button:active { transform: translateY(1px); }
+  .line-button {
+    display: inline-block;
+    margin: 6px 10px 6px 0;
+    padding: 10px 18px;
+    background: #06C755;
+    color: white !important;
+    border-radius: 8px;
+    border: none;
+    font-weight: 600;
+    font-size: 14px;
+    transition: background 0.15s, transform 0.05s;
+  }
+  .line-button:hover {
+    background: #05a648;
+    color: white !important;
+    border: none;
+  }
+  .line-button:active { transform: translateY(1px); }
+  .download-button {
+    display: inline-block;
+    margin-top: 6px;
+    padding: 12px 26px;
+    background: var(--sage);
+    color: white !important;
+    border-radius: 8px;
+    border: none;
+    font-weight: 600;
+    font-size: 16px;
+    letter-spacing: 0.01em;
+    transition: background 0.15s, transform 0.05s;
+  }
+  .download-button:hover {
+    background: var(--sage-dark);
+    color: white !important;
+    border: none;
+  }
+  .download-button:active { transform: translateY(1px); }
+  .sponsor-cta {
+    display: inline-block;
+    margin-top: 6px;
+    padding: 12px 28px;
+    background: #E63946;
+    color: white !important;
+    border-radius: 8px;
+    border: none;
+    font-weight: 700;
+    font-size: 16px;
+    letter-spacing: 0.01em;
+    box-shadow: 0 2px 8px rgba(230, 57, 70, 0.25);
+    transition: background 0.15s, transform 0.05s, box-shadow 0.15s;
+  }
+  .sponsor-cta:hover {
+    background: #c92c39;
+    color: white !important;
+    border: none;
+    box-shadow: 0 3px 12px rgba(230, 57, 70, 0.35);
+  }
+  .sponsor-cta:active { transform: translateY(1px); }
+  code {
+    background: rgba(0,0,0,0.05);
+    padding: 1px 6px;
+    border-radius: 4px;
+    font: 13px/1.4 "SF Mono", Menlo, Consolas, monospace;
+  }
+  .attribution {
+    margin-top: 56px;
+    padding-top: 24px;
+    border-top: 1px solid var(--hairline);
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.8;
+  }
+  .attribution a { color: var(--muted); border-bottom-color: rgba(0,0,0,0.15); }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <nav class="lang-switcher">
+    <a href="sponsor.en.html" class="sponsor-link">♥ Support</a>
+    <span class="sep">|</span>
+    <a href="index.html">繁體中文</a>
+    <a href="index.en.html" class="active">English</a>
+  </nav>
+
+  <header>
+    <h1>LociiGhost</h1>
+    <p class="tagline">iPhone GPS spoofing tool — Apple-Silicon-native macOS app.</p>
+  </header>
+
+  <section class="card">
+    <div class="version-line">
+      <strong>v1.14.0</strong>
+      <span class="status-pill">Released</span>
+    </div>
+    <p>Released 2026-06-13.
+       (1) <strong>New S2 Map Grid System</strong> — Pikmin Bloom
+       decor-cell visualiser. One tap on the header "S2 Grid" pill
+       paints a Google S2 quad-cell grid; default L17 (~76 m)
+       matches Pikmin Bloom's decor-pikmin tile granularity, so
+       flying users can see which cells they have / haven't visited.
+       L13 (~1.2 km) – L20 (~9.5 m) selectable; wide viewports
+       auto-coarsen and the popover shows "Showing L13 — zoom in to
+       see L17 cells" when it kicks in.
+       (2) <strong>Fix: Random Walk state lost on device switch</strong>
+       — switching away mid-walk and back used to wipe the planned
+       path and drift the bounded disc onto the current position;
+       now it stays anchored at the original Start coordinate.
+       (3) <strong>Fix: travel-profile change during Random Walk
+       didn't update walker speed</strong> — flipping walking /
+       cycling / driving / custom now debounce-triggers an automatic
+       stop+restart so the new speed takes effect immediately.
+       See
+       <a href="https://github.com/YCH81/LociiGhost/releases/tag/v1.14.0">v1.14.0 release notes</a>
+       for the full changelog.</p>
+    <p class="meta">The DMG is Apple-Developer-ID-signed and notarised,
+       so it opens with a double-click without a Gatekeeper warning.
+       <strong>Use the DMG, not a zip</strong>: extracting a signed .app
+       into an iCloud-synced folder (Documents, Desktop) lets the File
+       Provider attach extra xattrs that break the signature and show
+       "LociiGhost is damaged".</p>
+  </section>
+
+  <h2>Support the author</h2>
+  <p>If LociiGhost is useful to you, buy me a coffee — or a bubble tea,
+     if you're in Taiwan. Taiwan users can use Portaly (TWD / credit card);
+     international users can use Ko-fi.</p>
+  <p><a href="sponsor.en.html" class="sponsor-cta">♥ Go to support page</a></p>
+
+  <h2>Contact / Community</h2>
+  <p>Join the LINE channels to get release announcements and chat with
+     other users:</p>
+  <p>
+    <a href="https://line.me/R/ti/p/%40382ydavk" class="line-button"
+       target="_blank" rel="noopener">LINE Official Account</a>
+    <a href="https://line.me/ti/g2/-x9IldV0HMk-4Ydc-U93UnvOnUPbJ1En3z9XIg" class="line-button"
+       target="_blank" rel="noopener">LINE Community</a>
+  </p>
+  <p class="meta">
+    LINE Official Account ID: <code>@382ydavk</code> ／ Community:
+    "LociiGhost Mac/iOS 飛人" (primarily Traditional Chinese)
+  </p>
+  <p>Technical bug reports and feature requests:
+     <a href="https://github.com/YCH81/LociiGhost/issues">GitHub Issues</a>.</p>
+
+  <h2>Download</h2>
+  <p>Get the latest build from Google Drive (DMG, Apple-signed and
+     notarised):</p>
+  <p><a href="https://drive.google.com/drive/folders/120WcPQLsSddBR_A4hDipw4USQGbMFHlf?usp=sharing"
+        target="_blank" rel="noopener"
+        class="download-button">Download LociiGhost (DMG)</a></p>
+  <p class="meta">Double-click the DMG → drag LociiGhost.app to
+     Applications → done. Source code is on
+     <a href="https://github.com/YCH81/LociiGhost">github.com/YCH81/LociiGhost</a>
+     if you want to clone and build it yourself.</p>
+
+  <section class="card disclaimer-card">
+    <h2>Disclaimer</h2>
+    <ul>
+      <li>This tool modifies iPhone GPS simulation state and may violate
+          the Terms of Service of certain apps, games, or location-based
+          games. <strong>Use at your own risk</strong>; account bans,
+          progress loss, or in-game asset confiscation are possible, and
+          the author bears no responsibility for any such outcomes.</li>
+      <li>Only validated on the developer's own setup (macOS 15+ on
+          Apple Silicon, iPhone 16 Pro Max / iOS 18.7–26.4); other
+          combinations are not guaranteed to work.</li>
+      <li>Maintained in the author's spare time; no support guarantees,
+          no SLA — features and compatibility depend on author's
+          available time.</li>
+      <li>Comply with local laws. This tool must not be used for fraud,
+          harassment, unlawful circumvention of geographical
+          restrictions, or any purpose that causes harm to third parties.</li>
+      <li>MIT-licensed, provided "AS IS" without warranty of any kind —
+          full legal terms in
+          <a href="https://github.com/YCH81/LociiGhost/blob/main/LICENSE">LICENSE</a>.</li>
+    </ul>
+    <p class="meta" style="margin-top:14px;">
+      Summary above; the
+      <a href="https://github.com/YCH81/LociiGhost/blob/main/README.en.md#disclaimer">full 7-section disclaimer is on GitHub</a>.
+    </p>
+  </section>
+
+  <h2>New here?</h2>
+  <p>👉 <strong><a href="user-guide.en.html">Full user guide</a></strong> — install, first launch, connecting your iPhone, running your first route, the six movement modes, and troubleshooting. Step by step.</p>
+
+  <div class="attribution">
+    LociiGhost © 2026 YCH81 (Jeff Hu) · MIT License
+  </div>
+
+</div>
+</body>
+</html>
