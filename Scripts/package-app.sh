@@ -11,8 +11,22 @@ cd "$(dirname "$0")/.."
 ROOT=$(pwd)
 APP_DIR="$ROOT/App"
 
+# Intel-side-project variant: ARCH selects the slice we package.
+# Default is x86_64 (the whole point of this folder); arm64 still
+# works for verifying parity with the Apple Silicon repo.
+ARCH="${ARCH:-x86_64}"
+case "$ARCH" in
+    arm64|x86_64) ;;
+    *)
+        echo "package-app.sh: unsupported ARCH=$ARCH (expected arm64 or x86_64)" >&2
+        exit 1
+        ;;
+esac
+export ARCH  # so the make-dmg.sh tail invocation inherits it
+
 CONFIG=${CONFIG:-debug}
-BUILD_SUBDIR=$([ "$CONFIG" = "release" ] && echo arm64-apple-macosx/release || echo arm64-apple-macosx/debug)
+TRIPLE="$ARCH-apple-macosx14.0"
+BUILD_SUBDIR="$TRIPLE/$([ "$CONFIG" = "release" ] && echo release || echo debug)"
 BIN_DIR="$APP_DIR/.build/$BUILD_SUBDIR"
 BIN="$BIN_DIR/LociiGhost"
 RESOURCE_BUNDLE="$BIN_DIR/LociiGhost_LociiGhost.bundle"
@@ -35,8 +49,8 @@ fi
 # every iteration of "edit source -> rebuild -> test" was actually
 # testing the *previous* binary. SwiftPM is incremental and fast on
 # no-ops, so dropping the gate isn't a real cost.
-echo "==> building LociiGhost ($CONFIG)"
-(cd "$APP_DIR" && swift build --product LociiGhost --configuration "$CONFIG")
+echo "==> building LociiGhost ($CONFIG, $TRIPLE)"
+(cd "$APP_DIR" && swift build --product LociiGhost --configuration "$CONFIG" --triple "$TRIPLE")
 
 OUT="$ROOT/dist/LociiGhost.app"
 rm -rf "$OUT"

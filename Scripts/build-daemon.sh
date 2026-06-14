@@ -1,12 +1,24 @@
 #!/usr/bin/env bash
-# Build a self-contained arm64 lociighostd binary using PyInstaller.
+# Build a self-contained lociighostd binary using PyInstaller.
 # Output: Daemon/dist/lociighostd/lociighostd  (and a sibling _internal/ dir)
+#
+# This is the **Intel side-project** variant of build-daemon.sh. It
+# accepts an ARCH parameter (defaulting to x86_64 — the whole point
+# of this folder) and routes Python / pip / PyInstaller through
+# `arch -<ARCH>` so we end up with a wheel set and a final Mach-O
+# binary that match the target slice.
+#
+# Apple Silicon production builds live in
+# /Users/ych/Documents/LociiGhost; this folder exists to ship a
+# separate -Intel.dmg without touching that pipeline.
 #
 # Design notes (see plan, "性能與散熱"):
 # - --onedir, NOT --onefile: avoid the "extract to /tmp on every launch"
 #   CPU/IO spike that --onefile causes.
-# - --target-arch arm64: hard-fail if running on Intel; we don't ship universal.
-# - --exclude-module: drop modules pymobiledevice3 doesn't actually need at
+# - --target-arch matches ARCH; PyInstaller can't actually cross-
+#   compile so the *running interpreter* needs to BE the target arch.
+#   Rosetta 2 takes care of that for x86_64 on an Apple Silicon host.
+# - --exclude-module: drop modules pymobiledevice3 doesn't need at
 #   runtime so the bundle stays small and starts faster.
 
 set -euo pipefail
@@ -17,66 +29,85 @@ DAEMON_DIR="$ROOT/Daemon"
 DIST_DIR="$DAEMON_DIR/dist"
 BUILD_DIR="$DAEMON_DIR/build"
 
-if [[ "$(uname -m)" != "arm64" ]]; then
-    echo "build-daemon.sh requires Apple Silicon (arm64). Got $(uname -m)." >&2
-    exit 1
+ARCH="${ARCH:-x86_64}"
+case "$ARCH" in
+    arm64|x86_64) ;;
+    *)
+        echo "build-daemon.sh: unsupported ARCH=$ARCH (expected arm64 or x86_64)" >&2
+        exit 1
+        ;;
+esac
+
+# Cross-arch invocations need Rosetta installed. The kernel falls
+# back to the wrong arch silently otherwise.
+if [[ "$ARCH" == "x86_64" && "$(uname -m)" == "arm64" ]]; then
+    if ! /usr/bin/pgrep -q oahd 2>/dev/null && ! /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; then
+        echo "build-daemon.sh: ARCH=x86_64 requires Rosetta 2 on this Apple Silicon host." >&2
+        echo "                 Install it via:  softwareupdate --install-rosetta --agree-to-license" >&2
+        exit 1
+    fi
 fi
 
 cd "$DAEMON_DIR"
 
-# Detect a stale venv: shebangs inside .venv/bin are absolute paths
-# baked at creation time, so renaming or moving the project root
-# leaves the venv pointing at a non-existent interpreter. Recreate it
-# if so, otherwise every console-script entry point (pip, pyinstaller,
-# etc.) fails with "bad interpreter: No such file or directory".
-VENV_DIR="$DAEMON_DIR/.venv"
+# Per-arch venv so an arm64 build and an x86_64 build can coexist
+# without trampling each other's wheel cache. Shebangs inside
+# .venv*/bin are absolute paths baked at creation time, so renaming
+# or moving the project root leaves the venv pointing at a non-
+# existent interpreter — recreate it if so.
+VENV_DIR="$DAEMON_DIR/.venv-$ARCH"
 VENV_BIN="$VENV_DIR/bin"
 VENV_PY="$VENV_BIN/python3.13"
 
 venv_is_stale() {
     [[ ! -x "$VENV_PY" ]] && return 0
-    # The interpreter inside the venv is a symlink/shim back to the
-    # real python3.13. If the real python3.13 isn't reachable from
-    # within the venv, ANY install (pip, pyinstaller) will fail.
-    "$VENV_PY" -c 'import sys' >/dev/null 2>&1 || return 0
+    # `arch -ARCH` ensures the interpreter inside the venv is the
+    # ARCH we expect — a venv built under a different ARCH will
+    # report a different sys.platform / machine and we want to
+    # rebuild rather than silently mis-build.
+    /usr/bin/arch -"$ARCH" "$VENV_PY" -c \
+        "import platform, sys; sys.exit(0 if platform.machine() == '$ARCH' else 1)" \
+        >/dev/null 2>&1 || return 0
     return 1
 }
 
 if [[ ! -d "$VENV_DIR" ]] || venv_is_stale; then
-    echo "==> (re)creating venv (Python 3.13)"
+    echo "==> (re)creating venv at $VENV_DIR (Python 3.13, ARCH=$ARCH)"
     rm -rf "$VENV_DIR"
-    python3.13 -m venv "$VENV_DIR"
+    /usr/bin/arch -"$ARCH" python3.13 -m venv "$VENV_DIR"
 fi
 
-if ! "$VENV_PY" -m pip --version >/dev/null 2>&1; then
+if ! /usr/bin/arch -"$ARCH" "$VENV_PY" -m pip --version >/dev/null 2>&1; then
     echo "==> bootstrapping pip inside venv"
-    "$VENV_PY" -m ensurepip --upgrade
+    /usr/bin/arch -"$ARCH" "$VENV_PY" -m ensurepip --upgrade
 fi
 
-echo "==> installing daemon + build deps"
-"$VENV_PY" -m pip install --quiet --upgrade pip
-"$VENV_PY" -m pip install --quiet -e ".[dev]"
+echo "==> installing daemon + build deps (ARCH=$ARCH)"
+/usr/bin/arch -"$ARCH" "$VENV_PY" -m pip install --quiet --upgrade pip
+/usr/bin/arch -"$ARCH" "$VENV_PY" -m pip install --quiet -e ".[dev]"
 
-# macOS Sequoia auto-flags some files in ~/Documents as UF_HIDDEN. Python 3.13's
-# site.py refuses to load hidden .pth files, which silently breaks editable
-# installs. Strip the flag so `python -m lociighostd` works from any cwd.
-chflags nohidden .venv/lib/python*/site-packages/*.pth 2>/dev/null || true
+# macOS Sequoia auto-flags some files in ~/Documents as UF_HIDDEN.
+# Python 3.13's site.py refuses to load hidden .pth files, which
+# silently breaks editable installs. This side project lives in
+# $HOME (not ~/Documents) precisely to avoid that trap, but the
+# unflag is cheap insurance in case someone clones it elsewhere.
+chflags nohidden .venv-"$ARCH"/lib/python*/site-packages/*.pth 2>/dev/null || true
 
 echo "==> cleaning previous build"
 rm -rf "$BUILD_DIR" "$DIST_DIR"
 
-echo "==> running PyInstaller"
+echo "==> running PyInstaller (ARCH=$ARCH)"
 # Invoke via `python -m PyInstaller` instead of the pyinstaller
 # console script — the script's shebang is an absolute path baked
 # at install time, which breaks if the project ever gets renamed
 # or moved. `python -m` uses whichever interpreter we explicitly
 # call, so it's path-rename-safe.
-"$VENV_PY" -m PyInstaller \
+/usr/bin/arch -"$ARCH" "$VENV_PY" -m PyInstaller \
     --noconfirm \
     --clean \
     --name lociighostd \
     --onedir \
-    --target-arch arm64 \
+    --target-arch "$ARCH" \
     --distpath "$DIST_DIR" \
     --workpath "$BUILD_DIR" \
     --hidden-import lociighostd \
@@ -126,5 +157,7 @@ merge_split_siblings() {
 }
 merge_split_siblings "$DIST_DIR"
 
-echo "==> built: $DIST_DIR/lociighostd/lociighostd"
-"$DIST_DIR/lociighostd/lociighostd" --version
+echo "==> built: $DIST_DIR/lociighostd/lociighostd (ARCH=$ARCH)"
+/usr/bin/arch -"$ARCH" "$DIST_DIR/lociighostd/lociighostd" --version
+echo "==> Mach-O slices:"
+lipo -info "$DIST_DIR/lociighostd/lociighostd" 2>/dev/null || file "$DIST_DIR/lociighostd/lociighostd"

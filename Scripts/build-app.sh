@@ -1,19 +1,26 @@
 #!/usr/bin/env bash
 # Build the Swift package (LociiGhostCore library + lociighostctl CLI).
 #
-# Phase 0: produces the lociighostctl CLI smoke client only.
-# Phase 1+: will additionally drive xcodebuild for the full SwiftUI .app bundle
-#           (requires full Xcode -- not just Command Line Tools).
+# Intel-side-project variant: takes ARCH=arm64|x86_64 (default
+# x86_64) and feeds it to Swift's `--triple` so the produced
+# binary slice matches the daemon slice next to it.
+#
+# Apple Silicon production lives in /Users/ych/Documents/LociiGhost
+# with a hard arm64-only guard; we intentionally lifted that here.
 
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 APP_DIR="$(pwd)/App"
 
-if [[ "$(uname -m)" != "arm64" ]]; then
-    echo "build-app.sh requires Apple Silicon (arm64). Got $(uname -m)." >&2
-    exit 1
-fi
+ARCH="${ARCH:-x86_64}"
+case "$ARCH" in
+    arm64|x86_64) ;;
+    *)
+        echo "build-app.sh: unsupported ARCH=$ARCH (expected arm64 or x86_64)" >&2
+        exit 1
+        ;;
+esac
 
 cd "$APP_DIR"
 
@@ -34,12 +41,19 @@ if grep -rn "bundle: \.module" Sources/LociiGhost --include="*.swift" 2>/dev/nul
     exit 1
 fi
 
-CONFIG=${CONFIG:-release}
-echo "==> swift build --configuration $CONFIG"
-swift build --configuration "$CONFIG"
+# Swift triples for our two target slices. Min deployment target
+# 14.0 matches Info.plist's LSMinimumSystemVersion (Sonoma) —
+# bumping that here without bumping Info.plist would let the .app
+# install on Macs whose dyld can't load the Swift binary.
+TRIPLE="$ARCH-apple-macosx14.0"
 
-BIN="$APP_DIR/.build/$([ "$CONFIG" = "release" ] && echo arm64-apple-macosx/release || echo debug)/lociighostctl"
+CONFIG=${CONFIG:-release}
+echo "==> swift build --configuration $CONFIG --triple $TRIPLE"
+swift build --configuration "$CONFIG" --triple "$TRIPLE"
+
+BIN="$APP_DIR/.build/$TRIPLE/$([ "$CONFIG" = "release" ] && echo release || echo debug)/lociighostctl"
 if [[ -f "$BIN" ]]; then
     echo "==> built: $BIN"
-    "$BIN" --help || true
+    echo "==> Mach-O slices:"
+    lipo -info "$BIN" 2>/dev/null || file "$BIN"
 fi

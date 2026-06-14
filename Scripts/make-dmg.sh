@@ -41,7 +41,20 @@ DIST="$ROOT/dist"
 # version the user will actually see in About / Finder Get Info.
 VERSION="$(plutil -extract CFBundleShortVersionString raw \
     "$APP/Contents/Info.plist")"
-DMG="$DIST/LociiGhost-v$VERSION.dmg"
+
+# Intel-side-project: tag the DMG name with the slice we built so
+# both arch DMGs can coexist in the same release without clobbering
+# each other. ARCH is exported by package-app.sh.
+ARCH="${ARCH:-x86_64}"
+case "$ARCH" in
+    arm64)  ARCH_LABEL="AppleSilicon" ;;
+    x86_64) ARCH_LABEL="Intel"         ;;
+    *)
+        echo "make-dmg.sh: unsupported ARCH=$ARCH (expected arm64 or x86_64)" >&2
+        exit 1
+        ;;
+esac
+DMG="$DIST/LociiGhost-v$VERSION-$ARCH_LABEL.dmg"
 
 SIGN_IDENTITY="${LOCIIGHOST_SIGN_IDENTITY:-}"
 NOTARY_PROFILE="${LOCIIGHOST_NOTARY_PROFILE:-}"
