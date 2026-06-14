@@ -1,4 +1,4 @@
-# LociiGhost
+# LociiGhost for Intel
 
 <p align="right">
   <a href="README.md"><img alt="繁體中文" src="https://img.shields.io/badge/繁體中文-active-2d3748?style=flat-square"></a>
@@ -8,28 +8,39 @@
 <p>
   <a href="https://ko-fi.com/jflociighost"><img alt="在 Ko-fi 上支持 YCH81 aka Jeff Hu" src="https://img.shields.io/badge/Ko--fi-Support-FF5E5B?style=flat-square&logo=kofi&logoColor=white"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-2d3748?style=flat-square"></a>
-  <a href="https://drive.google.com/drive/folders/120WcPQLsSddBR_A4hDipw4USQGbMFHlf?usp=sharing"><img alt="Download (Google Drive)" src="https://img.shields.io/badge/download-DMG-7fa389?style=flat-square&logo=googledrive&logoColor=white"></a>
+  <a href="https://github.com/YCH81/LociiGhost-for-Intel/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/YCH81/LociiGhost-for-Intel?style=flat-square&color=7fa389"></a>
 </p>
 
-> **iPhone GPS 模擬工具** —— Apple Silicon 原生 macOS app，從 LocWarp（keezxc1223, MIT）概念與部分參照後 Swift 重寫。
+> **iPhone GPS 模擬工具，Intel Mac 專版** —— 從主專案 [YCH81/LociiGhost](https://github.com/YCH81/LociiGhost)（Apple Silicon 原生 / macOS 14+）回推適配的 Intel x86_64 / macOS 13+ 分支。**僅限 2017 之後 Intel Mac 飛人；如果你的 Mac 是 M 系列，請改用 [LociiGhost 主專案](https://github.com/YCH81/LociiGhost)，效能、功能都比較好。**
 >
-> 上游：[keezxc1223/locwarp](https://github.com/keezxc1223/locwarp)（MIT）
+> 上游靈感：[keezxc1223/locwarp](https://github.com/keezxc1223/locwarp)（MIT）
 
-從零打造、僅支援 Apple Silicon 的 iOS 定位模擬工具，以
-[LocWarp](https://github.com/keezxc1223/locwarp)（keezxc1223 著、MIT 授權）為
-靈感，但重建為原生 macOS app 。
+## 這版跟主專案有什麼不一樣？
+
+| 項目 | LociiGhost (主) | LociiGhost for Intel (本專案) |
+|------|----------------|-------------------------------|
+| 架構 | Apple Silicon (arm64) | Intel (x86_64) |
+| 最低 macOS | 14.0 Sonoma | 13.0 Ventura |
+| 地圖渲染 | SwiftUI 原生 Map (smooth pan) | 走 MKMapView 路徑 |
+| 書籤 / 路線 持久化 | SwiftData (preferences.store) | JSON 檔（bookmarks.json / routes.json …） |
+| 狀態觀察 | `@Observable` (Observation framework) | `ObservableObject` + `@Published` |
+| 地圖比例尺 / 縮放按鈕 | 有 | macOS 13 MapKit 在初始 layout 會 crash，所以隱藏 |
+
+**功能行為一致**：六種移動模式、雙手機控制、per-device 路線記憶、書籤照片、S2 grid、隨機漫步、即時切換速度等都跟主專案一樣可用。
+
+兩專案的存檔格式**互不相容**（SwiftData 跟 JSON 是不同 schema），要在兩台 Mac 間搬資料請走 export / import bookmarks JSON。
 
 ## 支持作者
 
-如果 LociiGhost 對你有幫助，想支持開發者，歡迎贊助我一杯咖啡一杯手搖杯。
+如果這個工具對你有幫助，歡迎贊助我一杯咖啡一杯手搖杯。
 
 [![在 Ko-fi 上支持 YCH81 aka Jeff Hu](https://img.shields.io/badge/在%20Ko--fi%20上支持%20YCH81%20aka%20Jeff%20Hu-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white)](https://ko-fi.com/jflociighost)
 
 ## 下載
 
-- **最新版本**：v1.14.0
-- **發布日期**：2026-06-13
-- **下載連結**：[Google Drive 下載資料夾](https://drive.google.com/drive/folders/120WcPQLsSddBR_A4hDipw4USQGbMFHlf?usp=sharing) —— DMG 已通過 Apple Developer ID 簽名 + Apple notarize，雙擊即可開啟，不會被 Gatekeeper 擋下。**請務必用 DMG 安裝**，不要把 .app 解壓到 iCloud 同步的資料夾（Documents、Desktop），File Provider 會蓋上額外 xattr 把簽章弄壞
+- **最新版本**：v1.15.0
+- **發布日期**：2026-06-14
+- **下載連結**：[GitHub Releases](https://github.com/YCH81/LociiGhost-for-Intel/releases/latest) —— DMG 已通過 Apple Developer ID 簽名 + Apple notarize，雙擊即可開啟，不會被 Gatekeeper 擋下。**請務必用 DMG 安裝**，不要把 .app 解壓到 iCloud 同步的資料夾（Documents、Desktop），File Provider 會蓋上額外 xattr 把簽章弄壞
 
 ## 第一次使用？
 
