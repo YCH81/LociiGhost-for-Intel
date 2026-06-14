@@ -47,21 +47,16 @@ struct MainView: View {
                 TopStatusBar()
                     .layoutPriority(1)
                 ZStack(alignment: .topLeading) {
-                    // Hybrid dispatcher: SwiftUI native `Map` for Apple-
-                    // rendered layers (much smoother on idle pan — the
-                    // NSViewRepresentable bridging overhead disappears),
-                    // MapContainerView for the raster tile sources that
-                    // SwiftUI Map doesn't support (OSM / Carto / ESRI).
-                    // Both share AppState so annotations, route line,
-                    // bookmark overlay etc. flow through whichever path
-                    // is currently active.
-                    Group {
-                        if state.mapTileLayer.usesNativeAppleMap {
-                            NativeMapView()
-                        } else {
-                            MapContainerView()
-                        }
-                    }
+                    // Intel / macOS 13 build: SwiftUI's native `Map`
+                    // (MapPolyline / MapCircle / MapContent builder) is
+                    // macOS 14+ only, so NativeMapView doesn't exist
+                    // here. Every tile layer — including the Apple-
+                    // rendered ones — goes through MapContainerView's
+                    // NSViewRepresentable wrap of MKMapView. Same
+                    // observable surface, same overlays; the only loss
+                    // is the v1.13.0 pan-smoothness win that came from
+                    // dropping the bridging layer.
+                    MapContainerView()
                     .ignoresSafeArea(edges: .top)
                         // Block hit-testing while the selected
                         // iPhone is disconnected. The grey overlay

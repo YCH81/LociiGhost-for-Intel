@@ -5,7 +5,7 @@ let package = Package(
     name: "LociiGhost",
     defaultLocalization: "en",
     platforms: [
-        .macOS(.v14)
+        .macOS(.v13)
     ],
     products: [
         .library(

@@ -1,6 +1,6 @@
 import Foundation
 import MapKit
-import Observation
+import Combine
 
 /// Live "search-as-you-type" suggestions backed by MapKit.
 ///
@@ -8,19 +8,21 @@ import Observation
 /// Autocomplete — same data set as Apple Maps, no API key, no cost,
 /// no monthly quota. It pushes new completions on the main queue every
 /// time `queryFragment` changes, so the SwiftUI view that owns this
-/// model re-renders automatically via @Observable.
+/// model re-renders automatically.
 ///
 /// Resolving a completion to a real coordinate happens lazily: we only
 /// fire `MKLocalSearch` when the user actually picks a suggestion,
 /// which keeps the typing path cheap.
+///
+/// macOS 13 build: uses `ObservableObject` + `@Published` instead of
+/// the Observation framework (`@Observable`), which is macOS 14+ only.
 @MainActor
-@Observable
-final class MapSearchModel: NSObject, @preconcurrency MKLocalSearchCompleterDelegate {
+final class MapSearchModel: NSObject, ObservableObject, @preconcurrency MKLocalSearchCompleterDelegate {
     private let completer = MKLocalSearchCompleter()
 
     /// What the user has typed. Setting this kicks the completer; clearing
     /// it cancels any in-flight request.
-    var query: String = "" {
+    @Published var query: String = "" {
         didSet {
             let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmed.isEmpty {
@@ -33,11 +35,11 @@ final class MapSearchModel: NSObject, @preconcurrency MKLocalSearchCompleterDele
     }
 
     /// Latest suggestions for `query`. Empty until the completer responds.
-    var completions: [MKLocalSearchCompletion] = []
+    @Published var completions: [MKLocalSearchCompletion] = []
 
     /// Last completer-side error message, if any. Cleared on the next
     /// successful response.
-    var errorMessage: String?
+    @Published var errorMessage: String?
 
     override init() {
         super.init()

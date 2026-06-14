@@ -1,6 +1,6 @@
 import CoreLocation
 import Foundation
-import Observation
+import Combine
 
 /// Reads the **Mac's** location via CoreLocation as a stand-in for the
 /// iPhone's real GPS.
@@ -14,19 +14,18 @@ import Observation
 /// No continuous polling, no GPS-radio churn. The user can request a fresh
 /// fix on demand via `refresh()`.
 @MainActor
-@Observable
-final class LocationProxyService: NSObject, CLLocationManagerDelegate {
+final class LocationProxyService: NSObject, ObservableObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
 
     /// Most recent fix from CoreLocation. `nil` if we haven't been granted
     /// permission, or if a fix hasn't arrived yet.
-    var coordinate: CLLocationCoordinate2D?
+    @Published var coordinate: CLLocationCoordinate2D?
     /// Horizontal accuracy in metres of `coordinate`, if known.
-    var accuracy: Double?
+    @Published var accuracy: Double?
     /// When `coordinate` was last updated.
-    var lastFixAt: Date?
+    @Published var lastFixAt: Date?
     /// Current CLLocationManager authorisation state.
-    var status: CLAuthorizationStatus
+    @Published var status: CLAuthorizationStatus
 
     override init() {
         self.status = manager.authorizationStatus
