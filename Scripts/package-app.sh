@@ -30,7 +30,7 @@ CONFIG=${CONFIG:-debug}
 # does NOT — SwiftPM strips `14.0` from the on-disk path. Keep the
 # triple and the subdir as separate variables to avoid the path
 # mismatch that bit us mid-build.
-TRIPLE="$ARCH-apple-macosx14.0"
+TRIPLE="$ARCH-apple-macosx13.0"
 BUILD_SUBDIR="$ARCH-apple-macosx/$([ "$CONFIG" = "release" ] && echo release || echo debug)"
 BIN_DIR="$APP_DIR/.build/$BUILD_SUBDIR"
 BIN="$BIN_DIR/LociiGhost"
@@ -226,7 +226,7 @@ cat >"$OUT/Contents/Info.plist" <<PLIST
     <key>NSHumanReadableCopyright</key>
     <string>Copyright © 2026 YCH81 (Jeff Hu). Includes LocWarp © 2026 keezxc1223, used under MIT License — see LICENSE for full text.</string>
     <key>LSMinimumSystemVersion</key>
-    <string>14.0</string>
+    <string>13.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSPrincipalClass</key>

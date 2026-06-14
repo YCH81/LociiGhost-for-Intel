@@ -50,7 +50,7 @@ fi
 # but the .build/ output dir strips the min-version suffix, so we
 # look for artefacts under `arch-apple-macosx/` (no `14.0`). Two
 # separate variables keep both call sites unambiguous.
-TRIPLE="$ARCH-apple-macosx14.0"
+TRIPLE="$ARCH-apple-macosx13.0"
 BUILD_SUBDIR="$ARCH-apple-macosx"
 
 CONFIG=${CONFIG:-release}
