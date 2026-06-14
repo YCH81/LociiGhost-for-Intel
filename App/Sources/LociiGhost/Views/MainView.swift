@@ -118,7 +118,7 @@ struct MainView: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
-        .navigationTitle("LociiGhost")
+        .navigationTitle("LociiGhost for Intel")
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 DaemonStatusPill()

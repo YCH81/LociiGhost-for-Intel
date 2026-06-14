@@ -57,7 +57,13 @@ fi
 echo "==> building LociiGhost ($CONFIG, $TRIPLE)"
 (cd "$APP_DIR" && swift build --product LociiGhost --configuration "$CONFIG" --triple "$TRIPLE")
 
-OUT="$ROOT/dist/LociiGhost.app"
+# Intel-side-project: .app on disk shows up as
+# "LociiGhost for Intel.app" so the Finder install + Dock entry
+# read as "LociiGhost for Intel" without renaming the inner
+# executable (Contents/MacOS/LociiGhost still matches Info.plist's
+# CFBundleExecutable). Quotes inside the path are unavoidable for
+# the spaces — handled by every later reference.
+OUT="$ROOT/dist/LociiGhost for Intel.app"
 rm -rf "$OUT"
 mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
 
@@ -208,9 +214,9 @@ cat >"$OUT/Contents/Info.plist" <<PLIST
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>LociiGhost</string>
+    <string>LociiGhost for Intel</string>
     <key>CFBundleDisplayName</key>
-    <string>LociiGhost</string>
+    <string>LociiGhost for Intel</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

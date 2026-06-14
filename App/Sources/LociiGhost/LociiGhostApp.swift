@@ -107,7 +107,7 @@ struct LociiGhostApp: App {
     }()
 
     var body: some Scene {
-        WindowGroup("LociiGhost") {
+        WindowGroup("LociiGhost for Intel") {
             MainView(appLanguage: $appLanguage)
                 .environment(appState)
                 .environment(\.locale, appLanguage.locale)

@@ -37,10 +37,18 @@ fi
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DIST="$ROOT/dist"
 
+APP_NAME="$(basename "$APP")"   # e.g. "LociiGhost for Intel.app"
+
 # Read CFBundleShortVersionString so the DMG filename embeds the
 # version the user will actually see in About / Finder Get Info.
 VERSION="$(plutil -extract CFBundleShortVersionString raw \
     "$APP/Contents/Info.plist")"
+
+# Read CFBundleName for the mounted-volume label so the Finder
+# window title and `tell disk` reference both stay in sync with
+# whatever the .app is calling itself today.
+VOL_NAME="$(plutil -extract CFBundleName raw \
+    "$APP/Contents/Info.plist" 2>/dev/null || echo "LociiGhost")"
 
 # Intel-side-project: tag the DMG name with the slice we built so
 # both arch DMGs can coexist in the same release without clobbering
@@ -130,15 +138,15 @@ RW_DMG="$STAGE_DIR/LociiGhost-rw.dmg"
 # read-write phase exists only so the AppleScript layout block below
 # can set the Finder window's view options — those settings live in
 # the DMG's .DS_Store, which the OS only writes to a mounted volume.
-# Detach any leftover /Volumes/LociiGhost* mount from a previous
+# Detach any leftover /Volumes/$VOL_NAME* mount from a previous
 # build OR from someone double-mounting the shipped DMG. macOS will
 # happily mount a second copy of the same volume under "/Volumes/
-# LociiGhost 1" / " 2" etc. — but `tell disk "LociiGhost"` in the
+# <name> 1" / " 2" etc. — but `tell disk "<name>"` in the
 # AppleScript below resolves to the FIRST such disk, which is the
 # read-only leftover, so the layout writes go to a frozen volume and
 # `.DS_Store` never lands on our fresh read-write disk. This bit us
 # between v1.10.6 and v1.10.7's first attempt.
-for vol in /Volumes/LociiGhost /Volumes/LociiGhost\ [0-9]* ; do
+for vol in "/Volumes/$VOL_NAME" "/Volumes/$VOL_NAME "[0-9]* ; do
     [[ -d "$vol" ]] || continue
     echo "==> detaching leftover mount $vol"
     hdiutil detach "$vol" -force >/dev/null 2>&1 || true
@@ -148,7 +156,7 @@ echo "==> building read-write DMG (for Finder layout pass)"
 APP_SIZE_MB="$(du -sm "$APP" | awk '{print $1}')"
 RW_SIZE_MB=$((APP_SIZE_MB + 50))
 hdiutil create \
-    -volname "LociiGhost" \
+    -volname "$VOL_NAME" \
     -srcfolder "$STAGE" \
     -ov \
     -format UDRW \
@@ -197,7 +205,7 @@ echo "==> applying Finder layout via AppleScript"
 BG_POSIX="$MOUNT_DIR/.dmg-bg/bg.png"
 OSA_OUT="$(osascript 2>&1 <<APPLESCRIPT
 tell application "Finder"
-    tell disk "LociiGhost"
+    tell disk "$VOL_NAME"
         open
         delay 2
         tell container window
@@ -214,7 +222,7 @@ tell application "Finder"
         end tell
         set background picture of viewOptions to (POSIX file "$BG_POSIX") as alias
         delay 1
-        set position of item "LociiGhost.app" of container window to {140, 140}
+        set position of item "$APP_NAME" of container window to {140, 140}
         set position of item "Applications" of container window to {400, 140}
         delay 1
         update without registering applications

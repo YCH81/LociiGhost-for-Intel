@@ -42,7 +42,7 @@ struct AppHeaderBar: View {
                     .resizable()
                     .interpolation(.high)
                     .frame(width: 18, height: 18)
-                Text("LociiGhost")
+                Text("LociiGhost for Intel")
                     .font(.callout.weight(.semibold))
                 Text("v\(versionString)")
                     .font(.caption.monospacedDigit())
